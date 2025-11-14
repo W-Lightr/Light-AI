@@ -1,0 +1,175 @@
+package cn.lightr.ai.core.config;
+
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.springframework.aop.framework.ProxyConfig;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * @author Lightr
+ * Provider 配置类
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ProviderConfig {
+
+    /**
+     * Provider 的唯一标识符
+     */
+    @JsonProperty("id")
+    private String id;
+
+    /**
+     * Provider 类型 (openai, anthropic, gemini 等)
+     */
+    @JsonProperty("type")
+    private String type;
+
+    /**
+     * Provider 显示名称
+     */
+    @JsonProperty("name")
+    private String name;
+
+    /**
+     * API 基础 URL
+     */
+    @JsonProperty("baseUrl")
+    private String baseUrl;
+
+    /**
+     * API Key
+     */
+    @JsonProperty("apiKey")
+    private String apiKey;
+
+    /**
+     * 默认模型
+     */
+    @JsonProperty("model")
+    private String model;
+
+    /**
+     * 是否启用
+     */
+    @JsonProperty("enabled")
+    @Builder.Default
+    private Boolean enabled = true;
+
+    /**
+     * Provider 别名列表
+     */
+    @JsonProperty("aliases")
+    private java.util.List<String> aliases;
+
+    /**
+     * 自定义头部
+     */
+    @JsonProperty("headers")
+    private Map<String, String> headers;
+
+    /**
+     * 额外配置参数
+     */
+    @JsonProperty("extra")
+    private Map<String, Object> extra;
+
+    /**
+     * 超时时间(毫秒)
+     */
+    @JsonProperty("timeout")
+    @Builder.Default
+    private Integer timeout = 60000;
+
+    /**
+     * 最大重试次数
+     */
+    @JsonProperty("maxRetries")
+    @Builder.Default
+    private Integer maxRetries = 3;
+
+    /**
+     * 是否支持流式响应
+     */
+    @JsonProperty("stream")
+    @Builder.Default
+    private Boolean stream = true;
+
+    /**
+     * 是否支持函数调用
+     */
+    @JsonProperty("functions")
+    @Builder.Default
+    private Boolean functions = true;
+
+    /**
+     * 是否支持视觉(图片输入)
+     */
+    @JsonProperty("vision")
+    @Builder.Default
+    private Boolean vision = false;
+
+    /**
+     * 代理配置
+     */
+    @JsonProperty("proxy")
+    private ProxyConfig proxy;
+
+    /**
+     * 速率限制配置
+     */
+    @JsonProperty("rateLimit")
+    private RateLimitConfig rateLimit;
+
+    /**
+     * 获取或初始化 headers
+     */
+    public Map<String, String> getHeaders() {
+        if (headers == null) {
+            headers = new HashMap<>();
+        }
+        return headers;
+    }
+
+    /**
+     * 获取或初始化 extra
+     */
+    public Map<String, Object> getExtra() {
+        if (extra == null) {
+            extra = new HashMap<>();
+        }
+        return extra;
+    }
+
+    /**
+     * 添加自定义头部
+     */
+    public void addHeader(String key, String value) {
+        getHeaders().put(key, value);
+    }
+
+    /**
+     * 添加额外参数
+     */
+    public void addExtra(String key, Object value) {
+        getExtra().put(key, value);
+    }
+
+    /**
+     * 验证配置是否有效
+     */
+    public boolean isValid() {
+        return id != null && !id.isEmpty()
+                && type != null && !type.isEmpty()
+                && baseUrl != null && !baseUrl.isEmpty()
+                && apiKey != null && !apiKey.isEmpty();
+    }
+}
