@@ -1,0 +1,55 @@
+{
+  "providers": [
+    {
+      "id": "openai",
+      "type": "openai",
+      "name": "OpenAI",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKey": "your-openai-api-key",
+      "model": "gpt-4",
+      "enabled": true,
+      "timeout": 60000,
+      "maxRetries": 3,
+      "stream": true,
+      "functions": true,
+      "vision": true,
+      "engineType": "spring-ai"
+    },
+    {
+      "id": "zhipu",
+      "type": "zhipu",
+      "name": "智谱AI",
+      "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+      "apiKey": "your-zhipu-api-key",
+      "model": "glm-4",
+      "enabled": true,
+      "timeout": 60000,
+      "maxRetries": 3,
+      "stream": true,
+      "functions": true,
+      "vision": false,
+      "engineType": "spring-ai"
+    },
+    {
+      "id": "custom-openai",
+      "type": "openai",
+      "name": "自定义OpenAI兼容API",
+      "baseUrl": "https://your-custom-api.com/v1",
+      "apiKey": "your-custom-api-key",
+      "model": "gpt-3.5-turbo",
+      "enabled": false,
+      "timeout": 30000,
+      "maxRetries": 2,
+      "stream": true,
+      "functions": false,
+      "vision": false,
+      "engineType": "custom",
+      "headers": {
+        "X-Custom-Header": "custom-value"
+      },
+      "extra": {
+        "organization": "your-org-id"
+      }
+    }
+  ]
+}

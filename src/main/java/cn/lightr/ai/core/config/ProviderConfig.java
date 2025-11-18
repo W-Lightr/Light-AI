@@ -130,6 +130,11 @@ public class ProviderConfig {
     private RateLimitConfig rateLimit;
 
     /**
+     * 引擎类型
+     */
+    @JsonProperty("engineType")
+    private String engineType;
+    /**
      * 获取或初始化 headers
      */
     public Map<String, String> getHeaders() {

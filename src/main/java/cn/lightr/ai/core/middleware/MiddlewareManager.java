@@ -1,7 +1,6 @@
 package cn.lightr.ai.core.middleware;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
@@ -13,7 +12,6 @@ import java.util.function.Function;
  * @Description 中间件管理器 管理中间件的注册和执行
  */
 @Slf4j
-@Component
 public class MiddlewareManager<T> {
 
     /**
@@ -26,10 +24,7 @@ public class MiddlewareManager<T> {
      */
     public void use(Middleware<T> middleware) {
         middlewares.add(middleware);
-        log.debug("添加中间件: {}",
-
-
-                middleware.getClass().getSimpleName());
+        log.debug("添加中间件: {}", middleware.getClass().getSimpleName());
     }
 
     /**

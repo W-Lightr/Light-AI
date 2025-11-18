@@ -2,7 +2,6 @@ package cn.lightr.ai.core.tool;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,7 +11,6 @@ import java.util.function.Function;
  * @Description 工具执行器 管理和执行工具函数
  */
 @Slf4j
-@Component
 public class ToolExecutor {
 
     /**

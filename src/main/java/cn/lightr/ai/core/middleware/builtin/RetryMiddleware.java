@@ -4,7 +4,6 @@ import cn.lightr.ai.core.middleware.Middleware;
 import cn.lightr.ai.core.middleware.MiddlewareChain;
 import cn.lightr.ai.core.middleware.MiddlewareContext;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 /**
@@ -12,7 +11,6 @@ import reactor.core.publisher.Mono;
  * @Description 重试中间件
  */
 @Slf4j
-@Component
 public class RetryMiddleware<T> implements Middleware<T> {
 
     private static final int MAX_RETRIES = 3;

@@ -4,7 +4,6 @@ import cn.lightr.ai.core.middleware.Middleware;
 import cn.lightr.ai.core.middleware.MiddlewareChain;
 import cn.lightr.ai.core.middleware.MiddlewareContext;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 /**
@@ -12,7 +11,6 @@ import reactor.core.publisher.Mono;
  * @Description 日志中间件
  */
 @Slf4j
-@Component
 public class LoggingMiddleware<T> implements Middleware<T> {
 
     @Override

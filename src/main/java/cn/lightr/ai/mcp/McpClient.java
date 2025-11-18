@@ -2,7 +2,6 @@ package cn.lightr.ai.mcp;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -18,7 +17,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * @Description MCP 客户端 负责与 MCP 服务器通信
  */
 @Slf4j
-@Component
 public class McpClient {
 
     private final Map<String, Process> processes = new ConcurrentHashMap<>();

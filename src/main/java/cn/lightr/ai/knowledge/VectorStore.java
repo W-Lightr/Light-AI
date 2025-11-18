@@ -1,7 +1,6 @@
 package cn.lightr.ai.knowledge;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -15,7 +14,6 @@ import java.util.stream.Collectors;
  * @Description 简单的内存向量数据库实现
  */
 @Slf4j
-@Component
 public class VectorStore {
 
     private final Map<String, Map<String, Document>> knowledgeBases = new ConcurrentHashMap<>();

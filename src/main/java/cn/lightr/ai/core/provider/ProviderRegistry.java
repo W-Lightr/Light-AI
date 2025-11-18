@@ -2,8 +2,6 @@ package cn.lightr.ai.core.provider;
 
 import cn.lightr.ai.core.config.ProviderConfig;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.stereotype.Component;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -11,10 +9,17 @@ import java.util.stream.Collectors;
 
 /**
  * Provider 注册表
- * 管理所有 AI Provider 的注册、查询和别名解析
+ * 只管理Provider配置，不管理实例
+ *
+ * 新架构：
+ * - 只存储ProviderConfig配置
+ * - 不再存储ChatClient实例（移到AIEngineRegistry）
+ * - 提供配置查询和别名解析
+ * - 职责单一，专注于配置管理
+ *
+ * @author Lightr
  */
 @Slf4j
-@Component
 public class ProviderRegistry {
 
     /**
@@ -28,55 +33,35 @@ public class ProviderRegistry {
     private final Map<String, String> aliases = new ConcurrentHashMap<>();
 
     /**
-     * ChatClient 实例缓存 Map<providerId, ChatClient>
+     * 注册 Provider 配置
+     *
+     * @param providerId Provider ID
+     * @param config Provider配置
      */
-    private final Map<String, ChatClient> chatClients = new ConcurrentHashMap<>();
-
-    /**
-     * Provider 工厂用于创建 ChatClient
-     */
-    private final ProviderFactory providerFactory;
-
-    public ProviderRegistry(ProviderFactory providerFactory) {
-        this.providerFactory = providerFactory;
-    }
-
-    /**
-     * 注册 Provider
-     */
-    public void register(ProviderConfig config) {
+    public void register(String providerId, ProviderConfig config) {
         if (config == null || !config.isValid()) {
             log.warn("尝试注册无效的 Provider 配置: {}", config);
             return;
         }
 
-        String id = config.getId();
-
         // 存储配置
-        providers.put(id, config);
+        providers.put(providerId, config);
 
         // 注册别名
         if (config.getAliases() != null) {
             for (String alias : config.getAliases()) {
-                aliases.put(alias, id);
-                log.debug("注册别名: {} -> {}", alias, id);
+                aliases.put(alias, providerId);
+                log.debug("注册别名: {} -> {}", alias, providerId);
             }
         }
 
-        // 创建并缓存 ChatClient
-        try {
-            ChatClient client = providerFactory.createChatClient(config);
-            chatClients.put(id, client);
-            log.info("成功注册 Provider: {} (type: {})", id, config.getType());
-        } catch (Exception e) {
-            log.error("创建 ChatClient 失败: {}", id, e);
-        }
+        log.info("注册 Provider 配置: {} (type: {})", providerId, config.getType());
     }
 
     /**
      * 批量注册 Providers
      */
-    public void registerAll(List<ProviderConfig> configs) {
+    public void registerAll(Map<String, ProviderConfig> configs) {
         if (configs == null) {
             return;
         }
@@ -85,6 +70,10 @@ public class ProviderRegistry {
 
     /**
      * 获取 Provider 配置
+     * 支持通过ID或别名查询
+     *
+     * @param idOrAlias Provider ID 或别名
+     * @return Provider配置
      */
     public Optional<ProviderConfig> get(String idOrAlias) {
         if (idOrAlias == null) {
@@ -107,18 +96,10 @@ public class ProviderRegistry {
     }
 
     /**
-     * 获取 ChatClient
-     */
-    public Optional<ChatClient> getChatClient(String idOrAlias) {
-        String resolvedId = resolve(idOrAlias);
-        if (resolvedId == null) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(chatClients.get(resolvedId));
-    }
-
-    /**
      * 解析别名到实际的 Provider ID
+     *
+     * @param aliasOrId Provider ID 或别名
+     * @return 实际的Provider ID
      */
     public String resolve(String aliasOrId) {
         if (aliasOrId == null) {
@@ -135,20 +116,19 @@ public class ProviderRegistry {
     }
 
     /**
-     * 注销 Provider
+     * 移除 Provider 配置
+     *
+     * @param providerId Provider ID
      */
-    public void unregister(String id) {
-        ProviderConfig config = providers.remove(id);
+    public void remove(String providerId) {
+        ProviderConfig config = providers.remove(providerId);
         if (config != null) {
             // 移除所有相关别名
             if (config.getAliases() != null) {
                 config.getAliases().forEach(aliases::remove);
             }
 
-            // 移除 ChatClient
-            chatClients.remove(id);
-
-            log.info("注销 Provider: {}", id);
+            log.info("移除 Provider 配置: {}", providerId);
         }
     }
 
@@ -157,6 +137,13 @@ public class ProviderRegistry {
      */
     public List<ProviderConfig> getAll() {
         return new ArrayList<>(providers.values());
+    }
+
+    /**
+     * 获取所有 Provider ID
+     */
+    public List<String> getAllIds() {
+        return new ArrayList<>(providers.keySet());
     }
 
     /**
@@ -170,6 +157,9 @@ public class ProviderRegistry {
 
     /**
      * 获取指定类型的所有 Provider
+     *
+     * @param type Provider类型
+     * @return 指定类型的Provider列表
      */
     public List<ProviderConfig> getByType(String type) {
         return providers.values().stream()
@@ -179,26 +169,28 @@ public class ProviderRegistry {
 
     /**
      * 检查 Provider 是否存在
+     *
+     * @param idOrAlias Provider ID 或别名
+     * @return 是否存在
      */
     public boolean has(String idOrAlias) {
         return resolve(idOrAlias) != null;
     }
 
     /**
-     * 获取所有别名
+     * 获取所有别名映射
      */
     public Map<String, String> getAllAliases() {
         return new HashMap<>(aliases);
     }
 
     /**
-     * 清空所有注册的 Provider
+     * 清空所有注册的 Provider 配置
      */
     public void clear() {
         providers.clear();
         aliases.clear();
-        chatClients.clear();
-        log.info("清空所有 Provider 注册");
+        log.info("清空所有 Provider 配置");
     }
 
     /**
@@ -206,5 +198,29 @@ public class ProviderRegistry {
      */
     public int count() {
         return providers.size();
+    }
+
+    /**
+     * 更新 Provider 配置
+     *
+     * @param providerId Provider ID
+     * @param config 新的配置
+     */
+    public void update(String providerId, ProviderConfig config) {
+        if (config == null || !config.isValid()) {
+            log.warn("尝试更新为无效的配置: {}", providerId);
+            return;
+        }
+
+        // 先移除旧的别名
+        ProviderConfig oldConfig = providers.get(providerId);
+        if (oldConfig != null && oldConfig.getAliases() != null) {
+            oldConfig.getAliases().forEach(aliases::remove);
+        }
+
+        // 注册新配置
+        register(providerId, config);
+
+        log.info("更新 Provider 配置: {}", providerId);
     }
 }

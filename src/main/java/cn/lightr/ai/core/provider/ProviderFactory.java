@@ -1,183 +1,144 @@
 package cn.lightr.ai.core.provider;
 
 import cn.lightr.ai.core.config.ProviderConfig;
+import cn.lightr.ai.core.engine.AIEngine;
+import cn.lightr.ai.core.engine.AIEngineFactory;
+import cn.lightr.ai.core.engine.AIEngineRegistry;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.stereotype.Component;
-
-import java.util.Map;
 
 /**
  * Provider 工厂
- * 负责根据配置创建对应的 ChatClient 实例
+ * 负责初始化Provider配置，创建并注册AIEngine
+ *
+ * @author Lightr
  */
 @Slf4j
-@Component
 public class ProviderFactory {
 
-    /**
-     * Provider 类型到 Spring AI Provider ID 的静态映射
-     */
-    private static final Map<String, String> STATIC_PROVIDER_MAPPING = Map.ofEntries(
-            Map.entry("openai", "openai"),
-            Map.entry("azure-openai", "azure"),
-            Map.entry("anthropic", "anthropic"),
-            Map.entry("gemini", "google"),
-            Map.entry("google", "google"),
-            Map.entry("bedrock", "bedrock"),
-            Map.entry("vertex", "vertex"),
-            Map.entry("cohere", "cohere"),
-            Map.entry("mistral", "mistral"),
-            Map.entry("ollama", "ollama"),
-            Map.entry("huggingface", "huggingface"),
-            Map.entry("grok", "xai"),
-            Map.entry("xai", "xai"),
-            Map.entry("openai-response", "openai"),
-            Map.entry("deepseek", "openai"),
-            Map.entry("zhipu", "openai"),
-            Map.entry("moonshot", "openai")
-    );
+    private final AIEngineFactory engineFactory;
+    private final AIEngineRegistry engineRegistry;
+    private final ProviderRegistry providerRegistry;
 
-    /**
-     * 创建 ChatClient
-     */
-    public ChatClient createChatClient(ProviderConfig config) {
-        String springAiProvider = resolveProviderId(config);
-        ChatModel chatModel = createChatModel(springAiProvider, config);
-
-        return ChatClient.builder(chatModel)
-                .defaultSystem(getDefaultSystemPrompt(config))
-                .build();
+    public ProviderFactory(
+            AIEngineFactory engineFactory,
+            AIEngineRegistry engineRegistry,
+            ProviderRegistry providerRegistry) {
+        this.engineFactory = engineFactory;
+        this.engineRegistry = engineRegistry;
+        this.providerRegistry = providerRegistry;
     }
 
     /**
-     * 解析 Provider ID
-     * 将 Cherry Studio 的 provider type 映射到 Spring AI 的 provider
+     * 初始化Provider
+     * 根据配置创建AIEngine并注册
+     *
+     * @param config Provider配置
      */
-    public String resolveProviderId(ProviderConfig config) {
-        String type = config.getType();
+    public void initializeProvider(ProviderConfig config) {
+        try {
+            log.info("初始化Provider: id={}, type={}, model={}",
+                config.getId(), config.getType(), config.getModel());
 
-        // 首先检查静态映射
-        String mapped = STATIC_PROVIDER_MAPPING.get(type);
-        if (mapped != null) {
-            log.debug("Provider 类型映射: {} -> {}", type, mapped);
-            return mapped;
-        }
+            // 1. 创建AI引擎
+            AIEngine engine = engineFactory.createEngine(config);
 
-        // 如果没有映射,直接使用原类型
-        log.debug("使用原始 Provider 类型: {}", type);
-        return type;
-    }
+            // 2. 初始化引擎
+            engine.initialize();
 
-    /**
-     * 创建 ChatModel
-     */
-    private ChatModel createChatModel(String provider, ProviderConfig config) {
-        switch (provider.toLowerCase()) {
-            case "openai":
-                return createOpenAiChatModel(config);
+            // 3. 注册引擎到AIEngineRegistry
+            engineRegistry.register(config.getId(), engine);
 
-            case "anthropic":
-                return createAnthropicChatModel(config);
+            // 4. 注册配置到ProviderRegistry
+            providerRegistry.register(config.getId(), config);
 
-            case "google":
-                return createGoogleChatModel(config);
+            log.info("Provider初始化成功: id={}, engineType={}",
+                config.getId(), engine.getType());
 
-            case "azure":
-                return createAzureChatModel(config);
-
-            case "ollama":
-                return createOllamaChatModel(config);
-
-            default:
-                // 默认使用 OpenAI 兼容模式
-                log.warn("未知的 Provider 类型: {}, 使用 OpenAI 兼容模式", provider);
-                return createOpenAiChatModel(config);
+        } catch (Exception e) {
+            log.error("初始化Provider失败: id={}, error={}",
+                config.getId(), e.getMessage(), e);
+            throw new RuntimeException("Failed to initialize provider: " + config.getId(), e);
         }
     }
 
     /**
-     * 创建 OpenAI ChatModel
+     * 批量初始化Providers
+     *
+     * @param configs Provider配置列表
      */
-    private ChatModel createOpenAiChatModel(ProviderConfig config) {
-        OpenAiApi api = new OpenAiApi(
-                config.getBaseUrl(),
-                config.getApiKey()
-        );
+    public void initializeProviders(Iterable<ProviderConfig> configs) {
+        int successCount = 0;
+        int failCount = 0;
 
-        OpenAiChatOptions options = OpenAiChatOptions.builder()
-                .withModel(config.getModel())
-                .withTemperature(0.7)
-                .withMaxTokens(2000)
-                .build();
-
-        return new OpenAiChatModel(api, options);
-    }
-
-    /**
-     * 创建 Anthropic ChatModel
-     */
-    private ChatModel createAnthropicChatModel(ProviderConfig config) {
-        AnthropicApi api = new AnthropicApi(config.getApiKey());
-
-        AnthropicChatOptions options = AnthropicChatOptions.builder()
-                .withModel(config.getModel())
-                .withTemperature(0.7)
-                .withMaxTokens(2000)
-                .build();
-
-        return new AnthropicChatModel(api, options);
-    }
-
-    /**
-     * 创建 Google (Gemini) ChatModel
-     */
-    private ChatModel createGoogleChatModel(ProviderConfig config) {
-        // 使用 OpenAI 兼容模式 (Gemini 提供 OpenAI 兼容接口)
-        return createOpenAiChatModel(config);
-    }
-
-    /**
-     * 创建 Azure ChatModel
-     */
-    private ChatModel createAzureChatModel(ProviderConfig config) {
-        // Azure OpenAI 使用特殊的 API 配置
-        OpenAiApi api = new OpenAiApi(
-                config.getBaseUrl(),
-                config.getApiKey()
-        );
-
-        OpenAiChatOptions options = OpenAiChatOptions.builder()
-                .withModel(config.getModel())
-                .withTemperature(0.7)
-                .withMaxTokens(2000)
-                .build();
-
-        return new OpenAiChatModel(api, options);
-    }
-
-    /**
-     * 创建 Ollama ChatModel
-     */
-    private ChatModel createOllamaChatModel(ProviderConfig config) {
-        // Ollama 使用 OpenAI 兼容模式
-        return createOpenAiChatModel(config);
-    }
-
-    /**
-     * 获取默认系统提示词
-     */
-    private String getDefaultSystemPrompt(ProviderConfig config) {
-        Map<String, Object> extra =
-
-
-                config.getExtra();
-        if (extra != null && extra.containsKey("systemPrompt")) {
-            return (String) extra.get("systemPrompt");
+        for (ProviderConfig config : configs) {
+            try {
+                initializeProvider(config);
+                successCount++;
+            } catch (Exception e) {
+                failCount++;
+                log.error("跳过失败的Provider: {}", config.getId());
+            }
         }
-        return "You are a helpful AI assistant.";
+
+        log.info("Providers初始化完成: 成功={}, 失败={}", successCount, failCount);
+    }
+
+    /**
+     * 移除Provider
+     *
+     * @param providerId Provider ID
+     */
+    public void removeProvider(String providerId) {
+        try {
+            // 1. 从引擎注册表获取并关闭引擎
+            engineRegistry.get(providerId).ifPresent(engine -> {
+                try {
+                    engine.shutdown();
+                    log.info("引擎已关闭: {}", providerId);
+                } catch (Exception e) {
+                    log.error("关闭引擎失败: {}", providerId, e);
+                }
+            });
+
+            // 2. 从注册表移除
+            engineRegistry.unregister(providerId);
+            providerRegistry.remove(providerId);
+
+            log.info("Provider已移除: {}", providerId);
+
+        } catch (Exception e) {
+            log.error("移除Provider失败: {}", providerId, e);
+            throw new RuntimeException("Failed to remove provider: " + providerId, e);
+        }
+    }
+
+    /**
+     * 重新加载Provider
+     * 先移除再初始化
+     *
+     * @param config 新的配置
+     */
+    public void reloadProvider(ProviderConfig config) {
+        log.info("重新加载Provider: {}", config.getId());
+
+        // 先移除旧的
+        if (providerRegistry.get(config.getId()).isPresent()) {
+            removeProvider(config.getId());
+        }
+
+        // 再初始化新的
+        initializeProvider(config);
+    }
+
+    /**
+     * 检查Provider是否已初始化
+     *
+     * @param providerId Provider ID
+     * @return 是否已初始化
+     */
+    public boolean isProviderInitialized(String providerId) {
+        return engineRegistry.get(providerId)
+            .map(AIEngine::isAvailable)
+            .orElse(false);
     }
 }

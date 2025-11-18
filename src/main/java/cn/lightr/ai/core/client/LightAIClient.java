@@ -1,0 +1,182 @@
+package cn.lightr.ai.core.client;
+
+import cn.lightr.ai.core.config.ProviderConfig;
+import cn.lightr.ai.core.engine.AIEngine;
+import cn.lightr.ai.core.engine.AIEngineRegistry;
+import cn.lightr.ai.core.engine.EngineChatRequest;
+import cn.lightr.ai.core.message.ChatMessage;
+import cn.lightr.ai.core.message.Conversation;
+import cn.lightr.ai.core.message.MessageRole;
+import cn.lightr.ai.core.middleware.MiddlewareContext;
+import cn.lightr.ai.core.middleware.MiddlewareManager;
+import cn.lightr.ai.core.provider.ProviderRegistry;
+import lombok.extern.slf4j.Slf4j;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Light AI 统一客户端
+ * 这是框架的统一入口,对外提供一致的API
+ * 底层通过AIEngine实现,支持多种AI引擎
+ *
+ * @author Lightr
+ */
+@Slf4j
+public class LightAIClient {
+
+    private final ProviderRegistry providerRegistry;
+    private final AIEngineRegistry engineRegistry;
+    private final MiddlewareManager<ChatMessage> middlewareManager;
+
+    public LightAIClient(
+            ProviderRegistry providerRegistry,
+            AIEngineRegistry engineRegistry,
+            MiddlewareManager<ChatMessage> middlewareManager) {
+        this.providerRegistry = providerRegistry;
+        this.engineRegistry = engineRegistry;
+        this.middlewareManager = middlewareManager;
+    }
+
+    /**
+     * 发送聊天请求
+     *
+     * @param request 聊天请求
+     * @return 聊天响应
+     */
+    public Mono<ChatMessage> chat(ChatRequest request) {
+        return Mono.defer(() -> {
+            // 获取Provider配置
+            ProviderConfig config = providerRegistry.get(request.getProviderId())
+                    .orElseThrow(() -> new IllegalArgumentException("Provider not found: " + request.getProviderId()));
+
+            // 获取AI引擎
+            AIEngine engine = engineRegistry.get(request.getProviderId())
+                    .orElseThrow(() -> new IllegalStateException("AIEngine not available for: " + request.getProviderId()));
+
+            // 构建中间件上下文
+            MiddlewareContext context = MiddlewareContext.builder()
+                    .providerConfig(config)
+                    .messages(request.getMessages())
+                    .systemPrompt(request.getSystemPrompt())
+                    .model(request.getModel())
+                    .temperature(request.getTemperature())
+                    .maxTokens(request.getMaxTokens())
+                    .stream(false)
+                    .tools(request.getTools())
+                    .build();
+
+            // 执行中间件链
+            return middlewareManager.execute(context, ctx -> {
+                // 转换为引擎请求
+                EngineChatRequest engineRequest = convertToEngineRequest(ctx);
+
+                // 调用AI引擎
+                return engine.chat(engineRequest);
+            });
+        });
+    }
+
+    /**
+     * 流式聊天请求
+     *
+     * @param request 聊天请求
+     * @return 流式文本
+     */
+    public Flux<String> chatStream(ChatRequest request) {
+        return Flux.defer(() -> {
+            // 获取Provider配置
+            ProviderConfig config = providerRegistry.get(request.getProviderId())
+                    .orElseThrow(() -> new IllegalArgumentException("Provider not found: " + request.getProviderId()));
+
+            // 获取AI引擎
+            AIEngine engine = engineRegistry.get(request.getProviderId())
+                    .orElseThrow(() -> new IllegalStateException("AIEngine not available"));
+
+            // 构建引擎请求
+            EngineChatRequest engineRequest = EngineChatRequest.builder()
+                    .messages(request.getMessages())
+                    .systemPrompt(request.getSystemPrompt())
+                    .model(request.getModel() != null ? request.getModel() : config.getModel())
+                    .temperature(request.getTemperature())
+                    .maxTokens(request.getMaxTokens())
+                    .topP(request.getTopP())
+                    .tools(request.getTools())
+                    .stream(true)
+                    .build();
+
+            // 执行流式调用
+            return engine.chatStream(engineRequest);
+        });
+    }
+
+    /**
+     * 使用对话上下文发送消息
+     *
+     * @param conversation 对话上下文
+     * @param userMessage 用户消息
+     * @return 助手响应
+     */
+    public Mono<ChatMessage> chatWithConversation(Conversation conversation, String userMessage) {
+        // 添加用户消息到对话
+        ChatMessage userMsg = ChatMessage.builder()
+                .id(UUID.randomUUID().toString())
+                .role(MessageRole.USER)
+                .content(userMessage)
+                .createdAt(Instant.now())
+                .build();
+
+        conversation.addMessage(userMsg);
+
+        // 创建请求
+        ChatRequest request = ChatRequest.builder()
+                .providerId(conversation.getProviderId())
+                .model(conversation.getModel())
+                .systemPrompt(conversation.getSystemPrompt())
+                .messages(conversation.getMessages())
+                .build();
+
+        // 发送请求
+        return chat(request)
+                .doOnSuccess(response -> {
+                    // 添加响应到对话
+                    conversation.addMessage(response);
+                });
+    }
+
+    /**
+     * 转换为引擎请求
+     */
+    private EngineChatRequest convertToEngineRequest(MiddlewareContext context) {
+        return EngineChatRequest.builder()
+                .messages(context.getMessages())
+                .systemPrompt(context.getSystemPrompt())
+                .model(context.getModel())
+                .temperature(context.getTemperature())
+                .maxTokens(context.getMaxTokens())
+                .tools(context.getTools())
+                .stream(context.getStream())
+                .build();
+    }
+
+    /**
+     * 检查Provider是否可用
+     */
+    public boolean isProviderAvailable(String providerId) {
+        return engineRegistry.get(providerId)
+                .map(AIEngine::isAvailable)
+                .orElse(false);
+    }
+
+    /**
+     * 获取所有可用的Provider ID
+     */
+    public List<String> getAvailableProviders() {
+        return engineRegistry.getAllEngineIds().stream()
+                .filter(this::isProviderAvailable)
+                .toList();
+    }
+}
