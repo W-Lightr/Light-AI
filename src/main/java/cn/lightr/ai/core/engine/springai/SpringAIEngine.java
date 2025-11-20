@@ -38,19 +38,10 @@ public class SpringAIEngine implements AIEngine {
     private volatile boolean initialized = false;
 
     public SpringAIEngine(String name, ChatModel chatModel) {
-        this(name, chatModel, true);
-    }
-
-    public SpringAIEngine(String name, ChatModel chatModel, boolean disableSpringAiRetry) {
         this.name = name;
         this.chatModel = chatModel;
         this.chatClient = ChatClient.builder(chatModel).build();
         this.chatOptionsBuilder = new ChatOptionsBuilder();
-        this.chatOptionsBuilder.setDisableSpringAiRetry(disableSpringAiRetry);
-
-        if (disableSpringAiRetry) {
-            log.info("Spring AI Engine [{}] - Spring AI默认重试已禁用，将使用框架RetryMiddleware", name);
-        }
     }
 
     @Override
@@ -167,6 +158,7 @@ public class SpringAIEngine implements AIEngine {
      * 转换Spring AI响应为ChatMessage
      */
     private ChatMessage convertToChatMessage(ChatResponse response) {
+        log.debug("Spring AI response: {}", response);
         return ChatMessage.builder()
             .id(UUID.randomUUID().toString())
             .role(MessageRole.ASSISTANT)

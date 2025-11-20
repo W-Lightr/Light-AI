@@ -62,20 +62,8 @@ public class LightAiAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public AIEngineFactory aiEngineFactory(LightAiProperties properties) {
-        log.info("Initializing AIEngineFactory");
-        AIEngineFactory factory = new AIEngineFactory();
-
-        // 配置是否禁用Spring AI的重试机制
-        boolean disableSpringAiRetry = properties.getRetry().isDisableSpringAiRetry();
-        factory.setDisableSpringAiRetry(disableSpringAiRetry);
-
-        if (disableSpringAiRetry) {
-            log.info("Spring AI默认重试机制已全局禁用");
-        } else {
-            log.info("Spring AI默认重试机制保持启用");
-        }
-
-        return factory;
+        log.debug("Initializing AIEngineFactory");
+        return new AIEngineFactory();
     }
 
     /**
@@ -155,12 +143,11 @@ public class LightAiAutoConfiguration {
         RetryMiddleware<ChatMessage> middleware = new RetryMiddleware<>(
                 retryConfig.getMaxAttempts(),
                 Duration.ofSeconds(retryConfig.getInitialBackoffSeconds()),
-                Duration.ofSeconds(retryConfig.getMaxBackoffSeconds()),
-                retryConfig.isOnlyRetryTransient()
+                Duration.ofSeconds(retryConfig.getMaxBackoffSeconds())
         );
 
         if (retryConfig.isDisableSpringAiRetry()) {
-            log.info("Spring AI默认重试机制已禁用，使用Light AI的RetryMiddleware");
+            log.debug("Spring AI默认重试机制已禁用，使用Light AI的RetryMiddleware");
         }
 
         return middleware;

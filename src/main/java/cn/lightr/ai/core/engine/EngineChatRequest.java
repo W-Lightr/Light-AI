@@ -43,7 +43,7 @@ public class EngineChatRequest {
      * 最大令牌数
      */
     @Builder.Default
-    private Integer maxTokens = 2000;
+    private Integer maxTokens = 0;
 
     /**
      * Top P 参数

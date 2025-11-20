@@ -24,7 +24,7 @@ public class MiddlewareManager<T> {
      */
     public void use(Middleware<T> middleware) {
         middlewares.add(middleware);
-        log.debug("添加中间件: {}", middleware.getClass().getSimpleName());
+        log.info("添加中间件: {}", middleware.getClass().getSimpleName());
     }
 
     /**

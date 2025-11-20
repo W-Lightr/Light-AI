@@ -19,15 +19,6 @@ import org.springframework.ai.openai.api.OpenAiApi;
 @Slf4j
 public class AIEngineFactory {
 
-    private boolean disableSpringAiRetry = true;
-
-    /**
-     * 设置是否禁用Spring AI的重试机制
-     */
-    public void setDisableSpringAiRetry(boolean disableSpringAiRetry) {
-        this.disableSpringAiRetry = disableSpringAiRetry;
-    }
-
     /**
      * 创建AI引擎
      *
@@ -56,14 +47,14 @@ public class AIEngineFactory {
      */
     private AIEngine createSpringAIEngine(ProviderConfig config) {
         ChatModel chatModel = createSpringAIChatModel(config);
-        return new SpringAIEngine(config.getId(), chatModel, disableSpringAiRetry);
+        return new SpringAIEngine(config.getId(), chatModel);
     }
 
     /**
      * 创建Spring AI ChatModel
      */
     private ChatModel createSpringAIChatModel(ProviderConfig config) {
-        // todo 根据平台选择对应引擎
+        // todo 根据平台选择对应引擎 如zhipu
         String providerType = config.getType().toLowerCase();
 
         switch (providerType) {
@@ -92,22 +83,24 @@ public class AIEngineFactory {
         OpenAiApi.Builder apiBuilder = OpenAiApi.builder();
 
         // 设置API Key（必需）
-        if (config.getApiKey() != null && !config.getApiKey().isEmpty()) {
+        if (config.getApiKey() != null && !config.getApiKey().isBlank()) {
             apiBuilder.apiKey(new SimpleApiKey(config.getApiKey()));
         } else {
             throw new IllegalArgumentException("API Key is required for provider: " + config.getId());
         }
-
         // 设置Base URL（必须）
-
-        if (config.getBaseUrl() != null && !config.getBaseUrl().isEmpty()) {
+        if (config.getBaseUrl() != null && !config.getBaseUrl().isBlank()) {
             apiBuilder.baseUrl(config.getBaseUrl());
         }else {
             throw new IllegalArgumentException("Base URL is required for provider: " + config.getId());
         }
-
+        //completionsPath
+        if (config.getCompletionsPath() != null && !config.getCompletionsPath().isBlank()) {
+            apiBuilder.completionsPath(config.getCompletionsPath());
+        }
+        // 添加自定义请求头
+        apiBuilder.headers(config.getHeaders());
         OpenAiApi api = apiBuilder.build();
-
         // 配置Chat Options
         OpenAiChatOptions.Builder optionsBuilder = OpenAiChatOptions.builder()
                 .extraBody(config.getExtra())

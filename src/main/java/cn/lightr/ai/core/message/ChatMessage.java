@@ -13,7 +13,6 @@ import java.util.Map;
 
 /**
  * 聊天消息类
- * 对应 TypeScript 的 Message 接口
  */
 @Data
 @Builder
@@ -62,6 +61,18 @@ public class ChatMessage {
      */
     @JsonProperty("attachments")
     private List<MessageAttachment> attachments;
+
+    /**
+     * 推理/思考过程内容（用于支持 o1/o3 等推理模型的思维链）
+     */
+    @JsonProperty("reasoning")
+    private String reasoning;
+
+    /**
+     * 推理过程使用的 token 数
+     */
+    @JsonProperty("reasoningTokens")
+    private Integer reasoningTokens;
 
     /**
      * 创建时间
@@ -127,5 +138,23 @@ public class ChatMessage {
      */
     public boolean hasToolCalls() {
         return toolCalls != null && !toolCalls.isEmpty();
+    }
+
+    /**
+     * 是否包含推理内容
+     */
+    public boolean hasReasoning() {
+        return reasoning != null && !reasoning.isEmpty();
+    }
+
+    /**
+     * 获取完整内容（包括推理和答案）
+     * 适用于需要展示完整思考过程的场景
+     */
+    public String getFullContent() {
+        if (hasReasoning()) {
+            return "<think>\n" + reasoning + "\n</think>\n\n" + content;
+        }
+        return content;
     }
 }

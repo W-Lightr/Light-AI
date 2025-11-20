@@ -13,21 +13,19 @@ import java.time.Duration;
 /**
  * @author Lightr
  * @Description 增强的重试中间件
- * 支持智能重试：只对临时性错误（如503）进行重试，永久性错误不重试
  */
 @Slf4j
 public class RetryMiddleware<T> implements Middleware<T> {
 
-    private final int maxAttempts;
+    private int maxAttempts;
     private final Duration initialBackoff;
     private final Duration maxBackoff;
-    private final boolean onlyRetryTransient;
 
     /**
      * 默认构造函数 - 推荐配置
      */
     public RetryMiddleware() {
-        this(3, Duration.ofSeconds(2), Duration.ofSeconds(10), true);
+        this(3, Duration.ofSeconds(2), Duration.ofSeconds(10));
     }
 
     /**
@@ -36,18 +34,20 @@ public class RetryMiddleware<T> implements Middleware<T> {
      * @param maxAttempts 最大重试次数
      * @param initialBackoff 初始退避时间
      * @param maxBackoff 最大退避时间
-     * @param onlyRetryTransient 是否只重试临时性错误
      */
     public RetryMiddleware(int maxAttempts, Duration initialBackoff,
-                          Duration maxBackoff, boolean onlyRetryTransient) {
+                          Duration maxBackoff) {
         this.maxAttempts = maxAttempts;
         this.initialBackoff = initialBackoff;
         this.maxBackoff = maxBackoff;
-        this.onlyRetryTransient = onlyRetryTransient;
     }
 
     @Override
     public Mono<T> execute(MiddlewareContext context, MiddlewareChain<T> next) {
+        //自定义重试次数
+        if (context.getProviderConfig().getMaxRetries()!=null ){
+            maxAttempts = context.getProviderConfig().getMaxRetries();
+        }
         return next.proceed(context)
                 .retryWhen(createRetrySpec())
                 .doOnError(error ->
@@ -60,6 +60,7 @@ public class RetryMiddleware<T> implements Middleware<T> {
      * 创建重试规范
      */
     private Retry createRetrySpec() {
+        // 构建基础重试规范
         Retry retrySpec = Retry.backoff(maxAttempts, initialBackoff)
                 .maxBackoff(maxBackoff)
                 .doBeforeRetry(retrySignal ->
@@ -73,18 +74,6 @@ public class RetryMiddleware<T> implements Middleware<T> {
                         retrySignal.failure().getMessage());
                     return retrySignal.failure();
                 });
-
-        // 如果设置为只重试临时性错误
-        if (onlyRetryTransient) {
-            retrySpec = retrySpec.filter(throwable -> {
-                boolean isTransient = throwable instanceof TransientAiException;
-                if (!isTransient) {
-                    log.debug("非临时性错误，不重试: {}", throwable.getClass().getSimpleName());
-                }
-                return isTransient;
-            });
-        }
-
         return retrySpec;
     }
 }

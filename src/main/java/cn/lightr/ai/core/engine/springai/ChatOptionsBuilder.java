@@ -16,16 +16,6 @@ import org.springframework.ai.openai.OpenAiChatOptions;
  */
 @Slf4j
 public class ChatOptionsBuilder {
-
-    private boolean disableSpringAiRetry = true;
-
-    /**
-     * 设置是否禁用Spring AI的重试机制
-     */
-    public void setDisableSpringAiRetry(boolean disableSpringAiRetry) {
-        this.disableSpringAiRetry = disableSpringAiRetry;
-    }
-
     /**
      * 根据ChatModel类型和请求参数构建ChatOptions
      *
@@ -73,8 +63,11 @@ public class ChatOptionsBuilder {
         }
 
         // 最大Token数
-        if (request.getMaxTokens() != null) {
-            builder.maxTokens(request.getMaxTokens());
+        if (request.getMaxTokens() != null && request.getMaxTokens()!=0) {
+            // 1.1.0 已弃用 maxTokens
+            // builder.maxTokens(request.getMaxTokens());
+            // 生成补全结果时可产生的 Token 数量上限
+            builder.maxCompletionTokens(request.getMaxTokens());
         }
 
         // Top P
@@ -99,6 +92,7 @@ public class ChatOptionsBuilder {
 
         // 用户ID
         if (request.getUser() != null) {
+            //表示终端用户的唯一标识符，可帮助 OpenAI 监控和检测滥用行为。
             builder.user(request.getUser());
         }
 
@@ -106,27 +100,7 @@ public class ChatOptionsBuilder {
         if (request.getExtraParams() != null && !request.getExtraParams().isEmpty()) {
             builder.extraBody(request.getExtraParams());
         }
-
-        OpenAiChatOptions options = builder.build();
-
-        // 如果配置禁用Spring AI的重试机制，则移除RetryTemplate
-        if (disableSpringAiRetry) {
-            log.debug("禁用Spring AI的默认重试机制，使用Light AI的RetryMiddleware");
-            // 通过反射或者重新构建来禁用重试
-            // Spring AI的重试是在ChatModel层面，我们通过不设置RetryTemplate来禁用
-            return OpenAiChatOptions.builder()
-                    .model(options.getModel())
-                    .temperature(options.getTemperature())
-                    .maxTokens(options.getMaxTokens())
-                    .topP(options.getTopP())
-                    .frequencyPenalty(options.getFrequencyPenalty())
-                    .presencePenalty(options.getPresencePenalty())
-                    .stop(options.getStopSequences())
-                    .user(options.getUser())
-                    .build();
-        }
-
-        return options;
+        return builder.build();
     }
 
     /**

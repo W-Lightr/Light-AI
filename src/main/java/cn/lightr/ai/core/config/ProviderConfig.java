@@ -7,7 +7,10 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.aop.framework.ProxyConfig;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -46,6 +49,11 @@ public class ProviderConfig {
     private String baseUrl;
 
     /**
+     * 自定义后缀路径
+     */
+    @JsonProperty("completionsPath")
+    private String completionsPath;
+    /**
      * API Key
      */
     @JsonProperty("apiKey")
@@ -74,7 +82,7 @@ public class ProviderConfig {
      * 自定义头部
      */
     @JsonProperty("headers")
-    private Map<String, String> headers;
+    private MultiValueMap<String, String> headers;
 
     /**
      * 额外配置参数
@@ -137,9 +145,9 @@ public class ProviderConfig {
     /**
      * 获取或初始化 headers
      */
-    public Map<String, String> getHeaders() {
+    public MultiValueMap<String, String> getHeaders() {
         if (headers == null) {
-            headers = new HashMap<>();
+            headers = new LinkedMultiValueMap<>();
         }
         return headers;
     }
@@ -158,7 +166,7 @@ public class ProviderConfig {
      * 添加自定义头部
      */
     public void addHeader(String key, String value) {
-        getHeaders().put(key, value);
+        getHeaders().put(key, Collections.singletonList(value));
     }
 
     /**
