@@ -23,6 +23,16 @@ public class LightAiProperties {
     private Config config = new Config();
 
     /**
+     * 日志相关属性
+     */
+    private Logging logging = new Logging();
+
+    /**
+     * 重试相关属性
+     */
+    private Retry retry = new Retry();
+
+    /**
      * 配置类
      */
     @Data
@@ -44,5 +54,71 @@ public class LightAiProperties {
          * 是否在启动时自动初始化Provider
          */
         private boolean autoInit = true;
+    }
+
+    /**
+     * 日志配置类
+     */
+    @Data
+    public static class Logging {
+
+        /**
+         * 是否启用日志中间件
+         */
+        private boolean enabled = true;
+
+        /**
+         * 是否打印详细请求信息
+         */
+        private boolean logRequestDetails = true;
+
+        /**
+         * 是否打印详细响应信息
+         */
+        private boolean logResponseDetails = true;
+
+        /**
+         * 内容最大长度（超过则截断）
+         */
+        private int maxContentLength = 500;
+    }
+
+    /**
+     * 重试配置类
+     */
+    @Data
+    public static class Retry {
+
+        /**
+         * 是否启用重试中间件
+         */
+        private boolean enabled = true;
+
+        /**
+         * 最大重试次数
+         */
+        private int maxAttempts = 3;
+
+        /**
+         * 初始退避时间（秒）
+         */
+        private long initialBackoffSeconds = 2;
+
+        /**
+         * 最大退避时间（秒）
+         */
+        private long maxBackoffSeconds = 10;
+
+        /**
+         * 是否只重试临时性错误（如503）
+         * true: 只重试TransientAiException
+         * false: 重试所有错误
+         */
+        private boolean onlyRetryTransient = true;
+
+        /**
+         * 是否禁用Spring AI的默认重试机制
+         */
+        private boolean disableSpringAiRetry = true;
     }
 }
