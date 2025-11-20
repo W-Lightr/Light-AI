@@ -1,359 +1,330 @@
-# Light AI Retry 配置指南
+# Light AI 重试配置指南
 
-## 问题说明
+## 概述
 
-如果您遇到**分段返回内容**的问题（内容被分成多段显示），很可能是由于**多层重试机制叠加**导致的。
+Light AI 框架提供了增强的智能重试机制，通过 `RetryMiddleware` 中间件实现。**重要**：框架默认禁用 Spring AI 的重试机制，改用自己实现的 `RetryMiddleware`，以避免多层重试叠加导致的问题。
 
-### 典型现象
+## 核心特性
 
-```
-用户输入: "你好"
-返回结果: "你好你好，我是AI助手，我是AI助手"  ← 内容重复
-```
+### 1. 禁用 Spring AI 默认重试
 
-或者：
+框架默认配置：
+- ✅ **自动禁用** Spring AI 的默认重试机制
+- ✅ **启用** Light AI 的 `RetryMiddleware`
+- ✅ **避免**多层重试叠加导致的分段返回问题
 
-```
-第一段: "你好，我是"
-[暂停]
-第二段: "AI助手"
-```
+### 2. 智能重试策略
 
-## 原因分析
+框架的重试机制特点：
+- 只对临时性错误（`TransientAiException`）进行重试
+- 支持指数退避策略
+- 详细的重试日志记录
+- 可配置的重试参数
 
-可能存在三层重试机制：
+## 什么是临时性错误？
 
-1. **Spring AI 默认重试**：Spring AI 框架内置的重试机制
-2. **Light AI Starter 的 RetryMiddleware**：框架中间件层的重试
-3. **业务代码重试**：Controller/Service 中使用 `.retryWhen()` 的重试
+临时性错误（Transient Errors）是指由于临时性问题导致的失败，这些问题通常会自行恢复。在 Light AI 中，通过 `TransientAiException` 标识：
 
-当这些重试机制同时存在时，可能导致：
-- 第一次请求失败返回部分内容
-- 重试机制自动重试
-- 第二次请求成功返回完整内容
-- 两次内容合并显示，造成分段或重复
+- **503 Service Unavailable**: 服务暂时不可用（最常见）
+- **429 Too Many Requests**: 请求过多，需要等待
+- **网络超时**: 临时性网络问题
 
-## 解决方案
+**永久性错误不会重试**：
+- **401 Unauthorized**: API Key 无效
+- **400 Bad Request**: 请求参数错误
+- **404 Not Found**: 资源不存在
 
-### 方案一：禁用 Spring AI 默认重试（推荐）
+## 配置说明
 
-在用户项目的 `application.yml` 中配置：
+### 1. 基础配置
 
-```yaml
-spring:
-  ai:
-    retry:
-      max-attempts: 1  # 禁用 Spring AI 自动重试
-      
-    openai:
-      chat:
-        options:
-          max-retries: 0  # OpenAI 客户端不重试
-          
-    zhipuai:
-      chat:
-        options:
-          max-retries: 0
-```
-
-### 方案二：统一使用业务层重试
-
-**推荐做法**：只在 Controller 或 Service 层实现重试逻辑
-
-#### 完整示例代码
-
-```java
-import org.springframework.ai.retry.TransientAiException;
-import reactor.util.retry.Retry;
-import java.time.Duration;
-
-@Slf4j
-@RestController
-@RequestMapping("/api/chat")
-public class ChatController {
-    
-    @Autowired
-    private LightAIClient aiClient;
-    
-    @PostMapping("/send")
-    public Mono<Map<String, Object>> chat(@RequestBody ChatRequestDto dto) {
-        log.info("收到聊天请求: {}", dto.getMessage());
-        
-        ChatRequest request = ChatRequest.builder()
-                .providerId(dto.getProviderId())
-                .messages(List.of(
-                    ChatMessage.builder()
-                        .role(MessageRole.USER)
-                        .content(dto.getMessage())
-                        .build()
-                ))
-                .build();
-        
-        return aiClient.chat(request)
-                .map(response -> {
-                    log.info("请求成功，响应长度: {}", response.getContent().length());
-                    return Map.of(
-                        "success", true,
-                        "content", response.getContent(),
-                        "timestamp", System.currentTimeMillis()
-                    );
-                })
-                .retryWhen(Retry.backoff(3, Duration.ofSeconds(2))
-                    .filter(throwable -> throwable instanceof TransientAiException)
-                    .doBeforeRetry(retrySignal -> 
-                        log.warn("重试第 {} 次，原因: {}", 
-                            retrySignal.totalRetries() + 1,
-                            retrySignal.failure().getMessage())
-                    )
-                    .onRetryExhaustedThrow((retryBackoffSpec, retrySignal) -> 
-                        new RuntimeException("服务暂时不可用，请稍后重试")
-                    )
-                )
-                .doOnError(e -> log.error("请求失败", e))
-                .onErrorResume(e -> Mono.just(Map.of(
-                    "success", false,
-                    "error", e.getMessage(),
-                    "timestamp", System.currentTimeMillis()
-                )));
-    }
-}
-```
-
-### 方案三：使用 Light AI 的中间件（可选）
-
-如果您想在框架层面统一处理重试，可以配置 RetryMiddleware：
-
-```java
-@Configuration
-public class LightAiConfig {
-    
-    @Bean
-    public RetryMiddleware retryMiddleware() {
-        RetryMiddleware middleware = new RetryMiddleware();
-        middleware.setMaxAttempts(3);
-        middleware.setBackoffDelay(Duration.ofSeconds(2));
-        return middleware;
-    }
-    
-    @Bean
-    public MiddlewareManager<ChatMessage> middlewareManager(
-            List<Middleware<ChatMessage>> middlewares) {
-        MiddlewareManager<ChatMessage> manager = new MiddlewareManager<>();
-        middlewares.forEach(manager::addMiddleware);
-        return manager;
-    }
-}
-```
-
-但请确保**禁用 Spring AI 的默认重试**，避免重复。
-
-## 最佳实践配置
-
-### 推荐的完整配置
-
-**application.yml:**
+在 `application.yml` 中配置：
 
 ```yaml
-spring:
-  ai:
-    # 禁用 Spring AI 默认重试
-    retry:
-      max-attempts: 1
-      
-    openai:
-      api-key: ${OPENAI_API_KEY}
-      base-url: https://api.openai.com
-      chat:
-        enabled: true
-        options:
-          model: gpt-4
-          temperature: 0.7
-          max-retries: 0  # 重要：禁用客户端重试
-
 lightr:
   ai:
-    enabled: true
-    config:
-      source: json
-      file: classpath:ai-providers.json
-      auto-init: true
+    retry:
+      # 是否启用重试中间件（默认: true）
+      enabled: true
+      
+      # 最大重试次数（默认: 3）
+      max-attempts: 3
+      
+      # 初始退避时间-秒（默认: 2）
+      initial-backoff-seconds: 2
+      
+      # 最大退避时间-秒（默认: 10）
+      max-backoff-seconds: 10
+      
+      # 是否只重试临时性错误（默认: true）
+      # true: 只重试 TransientAiException (如503)
+      # false: 重试所有错误
+      only-retry-transient: true
+      
+      # 是否禁用Spring AI的默认重试（默认: true）
+      # 强烈建议保持为true，避免双重重试
+      disable-spring-ai-retry: true
 ```
 
-**业务代码:**
+### 2. 推荐配置
 
-```java
-@Service
-@Slf4j
-public class ChatService {
-    
-    @Autowired
-    private LightAIClient aiClient;
-    
-    /**
-     * 带重试的聊天方法
-     */
-    public Mono<String> chatWithRetry(String providerId, String message) {
-        return createChatRequest(providerId, message)
-                .flatMap(request -> aiClient.chat(request))
-                .map(ChatMessage::getContent)
-                .retryWhen(createRetrySpec())
-                .doOnSuccess(content -> 
-                    log.info("Chat successful, length: {}", content.length()))
-                .doOnError(e -> 
-                    log.error("Chat failed after retries", e));
-    }
-    
-    /**
-     * 不重试的聊天方法（用于调试）
-     */
-    public Mono<String> chatNoRetry(String providerId, String message) {
-        return createChatRequest(providerId, message)
-                .flatMap(request -> aiClient.chat(request))
-                .map(ChatMessage::getContent);
-    }
-    
-    private Mono<ChatRequest> createChatRequest(String providerId, String message) {
-        return Mono.fromSupplier(() -> ChatRequest.builder()
-                .providerId(providerId)
-                .messages(List.of(
-                    ChatMessage.builder()
-                        .role(MessageRole.USER)
-                        .content(message)
-                        .build()
-                ))
-                .build());
-    }
-    
-    private Retry createRetrySpec() {
-        return Retry.backoff(3, Duration.ofSeconds(2))
-                .filter(throwable -> throwable instanceof TransientAiException)
-                .doBeforeRetry(retrySignal -> 
-                    log.warn("Retrying due to: {}", 
-                        retrySignal.failure().getMessage()))
-                .onRetryExhaustedThrow((retryBackoffSpec, retrySignal) -> 
-                    new RuntimeException("Service unavailable after retries"));
-    }
-}
-```
-
-## 调试建议
-
-### 1. 添加详细日志
-
-```java
-@PostMapping("/send")
-public Mono<String> chat(@RequestBody String message) {
-    log.info("=== 开始处理请求 ===");
-    
-    return aiClient.chat(request)
-            .doOnSubscribe(s -> log.info("1. 订阅请求"))
-            .doOnNext(response -> log.info("2. 收到响应: {}", 
-                response.getContent().substring(0, Math.min(50, response.getContent().length()))))
-            .doOnError(e -> log.error("3. 请求失败: {}", e.getMessage()))
-            .doFinally(signal -> log.info("4. 请求完成: {}", signal))
-            .map(ChatMessage::getContent);
-}
-```
-
-### 2. 临时禁用所有重试
-
-```java
-@PostMapping("/send")
-public Mono<String> chat(@RequestBody String message) {
-    // 完全不重试，只记录错误
-    return aiClient.chat(request)
-            .map(ChatMessage::getContent)
-            .timeout(Duration.ofSeconds(30))
-            .doOnError(e -> log.error("Error without retry: {}", e.getMessage()))
-            .onErrorReturn("服务暂时不可用");
-}
-```
-
-如果禁用重试后不再分段，说明确实是重试机制导致的。
-
-### 3. 检查重试次数
-
-在日志中查找类似的模式：
-
-```
-[第1次] 请求 OpenAI API
-[失败] 503 Service Overloaded
-[第2次] 重试请求
-[成功] 返回内容
-[问题] 两次内容合并显示
-```
-
-## 不同场景的推荐配置
-
-### 场景1：生产环境（高可用）
-
+**生产环境推荐配置：**
 ```yaml
-spring:
+lightr:
   ai:
     retry:
-      max-attempts: 1  # 禁用框架重试
-
-# 业务代码
-retryWhen(Retry.backoff(3, Duration.ofSeconds(2))
-    .filter(throwable -> throwable instanceof TransientAiException))
+      enabled: true
+      max-attempts: 3
+      initial-backoff-seconds: 2
+      max-backoff-seconds: 10
+      only-retry-transient: true
+      disable-spring-ai-retry: true  # 必须为true
 ```
 
-### 场景2：开发环境（调试）
-
+**测试环境配置（更激进的重试）：**
 ```yaml
-spring:
+lightr:
   ai:
     retry:
-      max-attempts: 1  # 完全不重试
-
-# 业务代码
-.timeout(Duration.ofSeconds(30))
-.onErrorReturn("Error: ...")  # 直接返回错误，不重试
+      enabled: true
+      max-attempts: 5
+      initial-backoff-seconds: 1
+      max-backoff-seconds: 15
+      only-retry-transient: true
+      disable-spring-ai-retry: true
 ```
 
-### 场景3：对用户友好（带降级）
+**禁用重试（不推荐）：**
+```yaml
+lightr:
+  ai:
+    retry:
+      enabled: false
+      disable-spring-ai-retry: true  # 仍然禁用Spring AI的重试
+```
 
-```java
-public Mono<String> chatWithFallback(String message) {
-    return aiClient.chat(createRequest("openai", message))
-            .map(ChatMessage::getContent)
-            .retryWhen(Retry.backoff(2, Duration.ofSeconds(1)))
-            .onErrorResume(e -> {
-                log.warn("OpenAI 失败，尝试备用 Provider");
-                return aiClient.chat(createRequest("zhipu", message))
-                        .map(ChatMessage::getContent);
-            })
-            .onErrorReturn("抱歉，所有AI服务暂时不可用，请稍后重试");
-}
+## 重试日志示例
+
+### 正常重试流程
+
+```log
+2025-01-13 10:30:15 WARN  - 正在重试 (第 1/3 次) - 原因: 503 Service Unavailable
+2025-01-13 10:30:17 WARN  - 正在重试 (第 2/3 次) - 原因: 503 Service Unavailable  
+2025-01-13 10:30:21 INFO  - 重试成功，获得响应
+```
+
+### 重试耗尽
+
+```log
+2025-01-13 10:30:15 WARN  - 正在重试 (第 1/3 次) - 原因: 503 Service Unavailable
+2025-01-13 10:30:17 WARN  - 正在重试 (第 2/3 次) - 原因: 503 Service Unavailable
+2025-01-13 10:30:21 WARN  - 正在重试 (第 3/3 次) - 原因: 503 Service Unavailable
+2025-01-13 10:30:27 ERROR - 重试次数已用尽 (3 次), 最后错误: 503 Service Unavailable
+```
+
+### 非临时性错误（不重试）
+
+```log
+2025-01-13 10:30:15 DEBUG - 非临时性错误，不重试: IllegalArgumentException
+2025-01-13 10:30:15 ERROR - 请求失败: Invalid API key
 ```
 
 ## 常见问题
 
-### Q1: 为什么会分段返回？
-**A**: 通常是因为多层重试机制叠加。第一次请求失败但返回了部分内容，重试后又返回了完整内容，导致显示时出现分段。
+### Q1: 为什么要禁用 Spring AI 的重试？
 
-### Q2: 应该在哪一层实现重试？
-**A**: 推荐只在业务层（Controller/Service）实现重试，这样更清晰、可控。
+**答：** 避免双重重试机制导致的问题：
+- Spring AI 的重试 + Light AI 的重试 = 过多的重试次数
+- 可能导致响应分段返回
+- 日志混乱，难以追踪实际重试次数
 
-### Q3: 如何验证重试配置生效？
-**A**: 
-1. 添加详细日志
-2. 临时制造一个必定失败的请求
-3. 观察日志中的重试次数
+Light AI 的 `RetryMiddleware` 提供了更智能的重试策略，包括：
+- 只重试临时性错误
+- 详细的日志记录
+- 可配置的退避策略
 
-### Q4: RetryMiddleware 和 .retryWhen() 的区别？
-**A**: 
-- **RetryMiddleware**: 框架层面，统一处理所有请求
-- **.retryWhen()**: 业务层面，可针对特定场景定制
+### Q2: 如何完全禁用重试？
 
-推荐使用 `.retryWhen()`，更灵活。
+**答：** 有两种方式：
+
+方式1：禁用 RetryMiddleware（推荐）
+```yaml
+lightr:
+  ai:
+    retry:
+      enabled: false
+      disable-spring-ai-retry: true  # 仍然禁用Spring AI的重试
+```
+
+方式2：设置重试次数为0（不推荐）
+```yaml
+lightr:
+  ai:
+    retry:
+      enabled: true
+      max-attempts: 0  # 但这样可能导致异常
+```
+
+### Q3: 如何启用 Spring AI 的重试？
+
+**答：** 不推荐启用，但如果确实需要：
+
+```yaml
+lightr:
+  ai:
+    retry:
+      enabled: false  # 禁用Light AI的重试
+      disable-spring-ai-retry: false  # 启用Spring AI的重试
+```
+
+**警告：** 这样做可能导致响应分段返回和日志混乱。
+
+### Q4: 503 错误会重试多少次？
+
+**答：** 默认重试3次，总共会尝试4次（1次原始请求 + 3次重试）。
+
+可以通过配置调整：
+```yaml
+lightr:
+  ai:
+    retry:
+      max-attempts: 5  # 总共尝试6次
+```
+
+### Q5: 重试的退避策略是什么？
+
+**答：** 使用指数退避策略：
+- 第1次重试：等待 2 秒（initialBackoffSeconds）
+- 第2次重试：等待 4 秒
+- 第3次重试：等待 8 秒
+- 最大等待：10 秒（maxBackoffSeconds）
+
+退避时间计算：`min(initialBackoff * 2^(retryCount-1), maxBackoff)`
+
+## 最佳实践
+
+### 1. 生产环境配置建议
+
+```yaml
+lightr:
+  ai:
+    retry:
+      enabled: true
+      max-attempts: 3
+      initial-backoff-seconds: 2
+      max-backoff-seconds: 10
+      only-retry-transient: true
+      disable-spring-ai-retry: true  # 必须
+    
+    logging:
+      enabled: true
+      log-request-details: false  # 生产环境不打印详细请求
+      log-response-details: true   # 打印响应用于监控
+      max-content-length: 200      # 截断长内容
+```
+
+### 2. 开发环境配置建议
+
+```yaml
+lightr:
+  ai:
+    retry:
+      enabled: true
+      max-attempts: 2
+      initial-backoff-seconds: 1
+      max-backoff-seconds: 5
+      only-retry-transient: true
+      disable-spring-ai-retry: true
+    
+    logging:
+      enabled: true
+      log-request-details: true   # 打印详细请求
+      log-response-details: true  # 打印详细响应
+      max-content-length: 1000    # 更长的内容
+```
+
+### 3. 异常处理
+
+即使有重试机制，也应该优雅地处理最终失败：
+
+```java
+try {
+    ChatMessage response = lightAIClient.chat("deepseek", request);
+    return response.getContent();
+} catch (TransientAiException e) {
+    // 临时性错误，重试已耗尽
+    log.error("AI服务暂时不可用: {}", e.getMessage());
+    return "服务暂时不可用，请稍后重试";
+} catch (Exception e) {
+    // 永久性错误
+    log.error("AI调用失败: {}", e.getMessage());
+    return "请求处理失败，请检查配置";
+}
+```
+
+### 4. 监控建议
+
+建议监控以下指标：
+- 重试次数统计
+- 重试成功率
+- 503错误频率
+- 平均响应时间（含重试）
+
+## 技术细节
+
+### 1. RetryMiddleware 实现
+
+RetryMiddleware 使用 Project Reactor 的 retryWhen 机制：
+
+```java
+private Retry createRetrySpec() {
+    Retry retrySpec = Retry.backoff(maxAttempts, initialBackoff)
+            .maxBackoff(maxBackoff)
+            .doBeforeRetry(retrySignal -> 
+                log.warn("正在重试 (第 {}/{} 次) - 原因: {}", 
+                    retrySignal.totalRetries() + 1,
+                    maxAttempts,
+                    retrySignal.failure().getMessage()))
+            .filter(throwable -> throwable instanceof TransientAiException);
+    return retrySpec;
+}
+```
+
+### 2. Spring AI 重试禁用
+
+在 `ChatOptionsBuilder` 中：
+```java
+if (disableSpringAiRetry) {
+    log.debug("禁用Spring AI的默认重试机制");
+    // 通过不设置RetryTemplate来禁用重试
+    return OpenAiChatOptions.builder()
+            .model(options.getModel())
+            .temperature(options.getTemperature())
+            // ... 其他参数
+            .build();
+}
+```
+
+### 3. 中间件顺序
+
+在 `MiddlewareManager` 中，中间件按以下顺序注册：
+```
+1. RetryMiddleware (最外层)
+   └─> 2. LoggingMiddleware (内层)
+       └─> 3. 实际的 AI 调用
+```
+
+这样确保：
+- RetryMiddleware 可以重试整个调用链
+- LoggingMiddleware 记录每次重试的详细信息
 
 ## 总结
 
-1. ✅ **禁用 Spring AI 默认重试**：`spring.ai.retry.max-attempts: 1`
-2. ✅ **统一在业务层重试**：使用 `.retryWhen(Retry.backoff(...))`
-3. ✅ **添加详细日志**：便于排查问题
-4. ✅ **避免多层重试叠加**：只在一个地方处理重试
-5. ✅ **实现优雅降级**：重试失败后提供友好提示或备用方案
+Light AI 的重试机制设计原则：
+- ✅ **智能重试**：只重试临时性错误
+- ✅ **避免重复**：禁用 Spring AI 的默认重试
+- ✅ **详细日志**：记录每次重试的原因和结果
+- ✅ **可配置性**：支持灵活的配置选项
+- ✅ **指数退避**：避免过度请求
 
-遵循这些原则，可以避免分段返回和内容重复的问题。
+通过合理配置重试机制，可以显著提升应用的稳定性和用户体验。

@@ -7,6 +7,8 @@ import cn.lightr.ai.core.engine.AIEngineFactory;
 import cn.lightr.ai.core.engine.AIEngineRegistry;
 import cn.lightr.ai.core.message.ChatMessage;
 import cn.lightr.ai.core.middleware.MiddlewareManager;
+import cn.lightr.ai.core.middleware.builtin.LoggingMiddleware;
+import cn.lightr.ai.core.middleware.builtin.RetryMiddleware;
 import cn.lightr.ai.core.provider.DynamicProviderManager;
 import cn.lightr.ai.core.provider.ProviderFactory;
 import cn.lightr.ai.core.provider.ProviderRegistry;
@@ -20,6 +22,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ResourceLoader;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -58,9 +61,21 @@ public class LightAiAutoConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    public AIEngineFactory aiEngineFactory() {
+    public AIEngineFactory aiEngineFactory(LightAiProperties properties) {
         log.info("Initializing AIEngineFactory");
-        return new AIEngineFactory();
+        AIEngineFactory factory = new AIEngineFactory();
+
+        // 配置是否禁用Spring AI的重试机制
+        boolean disableSpringAiRetry = properties.getRetry().isDisableSpringAiRetry();
+        factory.setDisableSpringAiRetry(disableSpringAiRetry);
+
+        if (disableSpringAiRetry) {
+            log.info("Spring AI默认重试机制已全局禁用");
+        } else {
+            log.info("Spring AI默认重试机制保持启用");
+        }
+
+        return factory;
     }
 
     /**
@@ -112,13 +127,73 @@ public class LightAiAutoConfiguration {
     }
 
     /**
+     * 配置 LoggingMiddleware
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(name = "lightr.ai.logging.enabled", havingValue = "true", matchIfMissing = true)
+    public LoggingMiddleware<ChatMessage> loggingMiddleware(LightAiProperties properties) {
+        log.info("Initializing LoggingMiddleware");
+        LightAiProperties.Logging loggingConfig = properties.getLogging();
+        return new LoggingMiddleware<>(
+                loggingConfig.isLogRequestDetails(),
+                loggingConfig.isLogResponseDetails(),
+                loggingConfig.getMaxContentLength()
+        );
+    }
+
+    /**
+     * 配置 RetryMiddleware
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(name = "lightr.ai.retry.enabled", havingValue = "true", matchIfMissing = true)
+    public RetryMiddleware<ChatMessage> retryMiddleware(LightAiProperties properties) {
+        log.info("Initializing RetryMiddleware");
+        LightAiProperties.Retry retryConfig = properties.getRetry();
+
+        RetryMiddleware<ChatMessage> middleware = new RetryMiddleware<>(
+                retryConfig.getMaxAttempts(),
+                Duration.ofSeconds(retryConfig.getInitialBackoffSeconds()),
+                Duration.ofSeconds(retryConfig.getMaxBackoffSeconds()),
+                retryConfig.isOnlyRetryTransient()
+        );
+
+        if (retryConfig.isDisableSpringAiRetry()) {
+            log.info("Spring AI默认重试机制已禁用，使用Light AI的RetryMiddleware");
+        }
+
+        return middleware;
+    }
+
+    /**
      * 配置 MiddlewareManager
      */
     @Bean
     @ConditionalOnMissingBean
-    public MiddlewareManager<ChatMessage> middlewareManager() {
+    public MiddlewareManager<ChatMessage> middlewareManager(
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            LoggingMiddleware<ChatMessage> loggingMiddleware,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            RetryMiddleware<ChatMessage> retryMiddleware) {
         log.info("Initializing MiddlewareManager");
-        return new MiddlewareManager<>();
+        MiddlewareManager<ChatMessage> manager = new MiddlewareManager<>();
+
+        // 1. 先注册 RetryMiddleware（如果存在）
+        // 重试中间件应该在最外层，这样才能对整个调用链进行重试
+        if (retryMiddleware != null) {
+            manager.use(retryMiddleware);
+            log.info("Registered RetryMiddleware");
+        }
+
+        // 2. 再注册 LoggingMiddleware（如果存在）
+        // 日志中间件在重试内部，可以记录每次重试的详细信息
+        if (loggingMiddleware != null) {
+            manager.use(loggingMiddleware);
+            log.info("Registered LoggingMiddleware");
+        }
+
+        return manager;
     }
 
     /**

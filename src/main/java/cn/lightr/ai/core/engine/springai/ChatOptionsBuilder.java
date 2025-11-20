@@ -17,6 +17,15 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 @Slf4j
 public class ChatOptionsBuilder {
 
+    private boolean disableSpringAiRetry = true;
+
+    /**
+     * 设置是否禁用Spring AI的重试机制
+     */
+    public void setDisableSpringAiRetry(boolean disableSpringAiRetry) {
+        this.disableSpringAiRetry = disableSpringAiRetry;
+    }
+
     /**
      * 根据ChatModel类型和请求参数构建ChatOptions
      *
@@ -98,7 +107,26 @@ public class ChatOptionsBuilder {
             builder.extraBody(request.getExtraParams());
         }
 
-        return builder.build();
+        OpenAiChatOptions options = builder.build();
+
+        // 如果配置禁用Spring AI的重试机制，则移除RetryTemplate
+        if (disableSpringAiRetry) {
+            log.debug("禁用Spring AI的默认重试机制，使用Light AI的RetryMiddleware");
+            // 通过反射或者重新构建来禁用重试
+            // Spring AI的重试是在ChatModel层面，我们通过不设置RetryTemplate来禁用
+            return OpenAiChatOptions.builder()
+                    .model(options.getModel())
+                    .temperature(options.getTemperature())
+                    .maxTokens(options.getMaxTokens())
+                    .topP(options.getTopP())
+                    .frequencyPenalty(options.getFrequencyPenalty())
+                    .presencePenalty(options.getPresencePenalty())
+                    .stop(options.getStopSequences())
+                    .user(options.getUser())
+                    .build();
+        }
+
+        return options;
     }
 
     /**

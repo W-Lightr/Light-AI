@@ -19,6 +19,15 @@ import org.springframework.ai.openai.api.OpenAiApi;
 @Slf4j
 public class AIEngineFactory {
 
+    private boolean disableSpringAiRetry = true;
+
+    /**
+     * 设置是否禁用Spring AI的重试机制
+     */
+    public void setDisableSpringAiRetry(boolean disableSpringAiRetry) {
+        this.disableSpringAiRetry = disableSpringAiRetry;
+    }
+
     /**
      * 创建AI引擎
      *
@@ -47,7 +56,7 @@ public class AIEngineFactory {
      */
     private AIEngine createSpringAIEngine(ProviderConfig config) {
         ChatModel chatModel = createSpringAIChatModel(config);
-        return new SpringAIEngine(config.getId(), chatModel);
+        return new SpringAIEngine(config.getId(), chatModel, disableSpringAiRetry);
     }
 
     /**
