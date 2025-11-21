@@ -1,6 +1,7 @@
 package cn.lightr.ai.core.engine;
 
 import cn.lightr.ai.core.message.ChatMessage;
+import cn.lightr.ai.core.message.StreamChunk;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -36,9 +37,9 @@ public interface AIEngine {
      * 流式聊天
      *
      * @param request 聊天请求
-     * @return 流式文本
+     * @return 流式响应块（包含内容、推理等完整信息）
      */
-    Flux<String> chatStream(EngineChatRequest request);
+    Flux<StreamChunk> chatStream(EngineChatRequest request);
 
     /**
      * 检查引擎是否可用

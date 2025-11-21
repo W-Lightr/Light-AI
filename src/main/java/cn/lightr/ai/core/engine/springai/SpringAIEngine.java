@@ -4,6 +4,7 @@ import cn.lightr.ai.core.engine.AIEngine;
 import cn.lightr.ai.core.engine.EngineChatRequest;
 import cn.lightr.ai.core.message.ChatMessage;
 import cn.lightr.ai.core.message.MessageRole;
+import cn.lightr.ai.core.message.StreamChunk;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -20,6 +21,7 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
@@ -79,7 +81,7 @@ public class SpringAIEngine implements AIEngine {
     }
 
     @Override
-    public Flux<String> chatStream(EngineChatRequest request) {
+    public Flux<StreamChunk> chatStream(EngineChatRequest request) {
         return Flux.defer(() -> {
             try {
                 // 转换消息格式
@@ -91,8 +93,80 @@ public class SpringAIEngine implements AIEngine {
                 // 创建Prompt，传入运行时options
                 Prompt prompt = new Prompt(messages, runtimeOptions);
 
-                // 流式调用
-                return chatClient.prompt(prompt).stream().content();
+                AtomicInteger chunkIndex = new AtomicInteger(0);
+
+                // 使用 chatResponse() 获取完整的 ChatResponse 流
+                return chatClient.prompt(prompt).stream().chatResponse()
+                    .flatMap(chatResponse -> {
+                        // 从 ChatResponse 中提取信息
+                        var result = chatResponse.getResult();
+                        if (result == null || result.getOutput() == null) {
+                            return Flux.empty();
+                        }
+
+                        var output = result.getOutput();
+                        String content = output.getText();
+
+                        // 检查是否有推理内容（o1/o3 模型）
+                        // Spring AI 的 AssistantMessage 可能包含 metadata
+                        Object metadata = output.getMetadata();
+                        String reasoning = null;
+
+                        // 尝试从 metadata 中提取推理内容
+                        if (metadata instanceof java.util.Map) {
+                            @SuppressWarnings("unchecked")
+                            var metadataMap = (java.util.Map<String, Object>) metadata;
+                            Object reasoningObj = metadataMap.get("reasoning");
+                            if (reasoningObj != null) {
+                                reasoning = reasoningObj.toString();
+                            }
+                        }
+
+                        int index = chunkIndex.getAndIncrement();
+
+                        // 如果有推理内容，先返回推理块
+                        if (reasoning != null && !reasoning.isEmpty()) {
+                            StreamChunk reasoningChunk = StreamChunk.builder()
+                                .reasoning(reasoning)
+                                .isReasoning(true)
+                                .index(index)
+                                .isLast(false)
+                                .metadata(metadata)
+                                .build();
+
+                            index = chunkIndex.getAndIncrement();
+
+                            // 再返回内容块
+                            StreamChunk contentChunk = StreamChunk.builder()
+                                .content(content != null ? content : "")
+                                .isReasoning(false)
+                                .index(index)
+                                .isLast(false)
+                                .metadata(metadata)
+                                .build();
+
+                            return Flux.just(reasoningChunk, contentChunk);
+                        } else {
+                            // 只返回内容块
+                            StreamChunk chunk = StreamChunk.builder()
+                                .content(content != null ? content : "")
+                                .isReasoning(false)
+                                .index(index)
+                                .isLast(false)
+                                .metadata(metadata)
+                                .build();
+                            return Flux.just(chunk);
+                        }
+                    })
+                    .concatWith(Flux.defer(() -> {
+                        // 在流结束时发送完成块
+                        StreamChunk doneChunk = StreamChunk.builder()
+                            .finishReason("stop")
+                            .isLast(true)
+                            .index(chunkIndex.get())
+                            .build();
+                        return Flux.just(doneChunk);
+                    }));
 
             } catch (Exception e) {
                 log.error("Spring AI stream error", e);

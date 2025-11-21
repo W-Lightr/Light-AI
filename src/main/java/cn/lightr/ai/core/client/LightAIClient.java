@@ -7,8 +7,10 @@ import cn.lightr.ai.core.engine.EngineChatRequest;
 import cn.lightr.ai.core.message.ChatMessage;
 import cn.lightr.ai.core.message.Conversation;
 import cn.lightr.ai.core.message.MessageRole;
+import cn.lightr.ai.core.message.StreamChunk;
 import cn.lightr.ai.core.middleware.MiddlewareContext;
 import cn.lightr.ai.core.middleware.MiddlewareManager;
+import cn.lightr.ai.core.middleware.StreamMiddlewareManager;
 import cn.lightr.ai.core.provider.ProviderRegistry;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
@@ -31,14 +33,17 @@ public class LightAIClient {
     private final ProviderRegistry providerRegistry;
     private final AIEngineRegistry engineRegistry;
     private final MiddlewareManager<ChatMessage> middlewareManager;
+    private final StreamMiddlewareManager streamMiddlewareManager;
 
     public LightAIClient(
             ProviderRegistry providerRegistry,
             AIEngineRegistry engineRegistry,
-            MiddlewareManager<ChatMessage> middlewareManager) {
+            MiddlewareManager<ChatMessage> middlewareManager,
+            StreamMiddlewareManager streamMiddlewareManager) {
         this.providerRegistry = providerRegistry;
         this.engineRegistry = engineRegistry;
         this.middlewareManager = middlewareManager;
+        this.streamMiddlewareManager = streamMiddlewareManager;
     }
 
     /**
@@ -84,9 +89,9 @@ public class LightAIClient {
      * 流式聊天请求
      *
      * @param request 聊天请求
-     * @return 流式文本
+     * @return 流式响应块（包含内容、推理等完整信息）
      */
-    public Flux<String> chatStream(ChatRequest request) {
+    public Flux<StreamChunk> chatStream(ChatRequest request) {
         return Flux.defer(() -> {
             // 获取Provider配置
             ProviderConfig config = providerRegistry.get(request.getProviderId())
@@ -94,22 +99,27 @@ public class LightAIClient {
 
             // 获取AI引擎
             AIEngine engine = engineRegistry.get(request.getProviderId())
-                    .orElseThrow(() -> new IllegalStateException("AIEngine not available"));
+                    .orElseThrow(() -> new IllegalStateException("AIEngine not available for: " + request.getProviderId()));
 
-            // 构建引擎请求
-            EngineChatRequest engineRequest = EngineChatRequest.builder()
+            // 构建中间件上下文
+            MiddlewareContext context = MiddlewareContext.builder()
+                    .providerConfig(config)
                     .messages(request.getMessages())
                     .systemPrompt(request.getSystemPrompt())
-                    .model(request.getModel() != null ? request.getModel() : config.getModel())
+                    .model(request.getModel())
                     .temperature(request.getTemperature())
                     .maxTokens(request.getMaxTokens())
-                    .topP(request.getTopP())
-                    .tools(request.getTools())
                     .stream(true)
+                    .tools(request.getTools())
                     .build();
 
-            // 执行流式调用
-            return engine.chatStream(engineRequest);
+            // 执行流式中间件链
+            return streamMiddlewareManager.execute(context, ctx -> {
+                // 转换为引擎请求
+                EngineChatRequest engineRequest = convertToEngineRequest(ctx);
+                // 调用AI引擎
+                return engine.chatStream(engineRequest);
+            });
         });
     }
 

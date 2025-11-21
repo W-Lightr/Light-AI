@@ -7,8 +7,9 @@ import cn.lightr.ai.core.engine.AIEngineFactory;
 import cn.lightr.ai.core.engine.AIEngineRegistry;
 import cn.lightr.ai.core.message.ChatMessage;
 import cn.lightr.ai.core.middleware.MiddlewareManager;
-import cn.lightr.ai.core.middleware.builtin.LoggingMiddleware;
+import cn.lightr.ai.core.middleware.StreamMiddlewareManager;
 import cn.lightr.ai.core.middleware.builtin.RetryMiddleware;
+import cn.lightr.ai.core.middleware.builtin.UnifiedLoggingMiddleware;
 import cn.lightr.ai.core.provider.DynamicProviderManager;
 import cn.lightr.ai.core.provider.ProviderFactory;
 import cn.lightr.ai.core.provider.ProviderRegistry;
@@ -115,15 +116,15 @@ public class LightAiAutoConfiguration {
     }
 
     /**
-     * 配置 LoggingMiddleware
+     * 配置统一日志中间件
      */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnProperty(name = "lightr.ai.logging.enabled", havingValue = "true", matchIfMissing = true)
-    public LoggingMiddleware<ChatMessage> loggingMiddleware(LightAiProperties properties) {
-        log.info("Initializing LoggingMiddleware");
+    public UnifiedLoggingMiddleware unifiedLoggingMiddleware(LightAiProperties properties) {
+        log.info("Initializing UnifiedLoggingMiddleware");
         LightAiProperties.Logging loggingConfig = properties.getLogging();
-        return new LoggingMiddleware<>(
+        return new UnifiedLoggingMiddleware(
                 loggingConfig.isLogRequestDetails(),
                 loggingConfig.isLogResponseDetails(),
                 loggingConfig.getMaxContentLength()
@@ -160,7 +161,7 @@ public class LightAiAutoConfiguration {
     @ConditionalOnMissingBean
     public MiddlewareManager<ChatMessage> middlewareManager(
             @org.springframework.beans.factory.annotation.Autowired(required = false)
-            LoggingMiddleware<ChatMessage> loggingMiddleware,
+            UnifiedLoggingMiddleware loggingMiddleware,
             @org.springframework.beans.factory.annotation.Autowired(required = false)
             RetryMiddleware<ChatMessage> retryMiddleware) {
         log.info("Initializing MiddlewareManager");
@@ -173,11 +174,31 @@ public class LightAiAutoConfiguration {
             log.info("Registered RetryMiddleware");
         }
 
-        // 2. 再注册 LoggingMiddleware（如果存在）
+        // 2. 再注册 UnifiedLoggingMiddleware（如果存在）
         // 日志中间件在重试内部，可以记录每次重试的详细信息
         if (loggingMiddleware != null) {
             manager.use(loggingMiddleware);
-            log.info("Registered LoggingMiddleware");
+            log.info("Registered UnifiedLoggingMiddleware for chat");
+        }
+
+        return manager;
+    }
+
+    /**
+     * 配置 StreamMiddlewareManager
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public StreamMiddlewareManager streamMiddlewareManager(
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            UnifiedLoggingMiddleware loggingMiddleware) {
+        log.info("Initializing StreamMiddlewareManager");
+        StreamMiddlewareManager manager = new StreamMiddlewareManager();
+
+        // 注册统一日志中间件（如果存在）
+        if (loggingMiddleware != null) {
+            manager.use(loggingMiddleware);
+            log.info("Registered UnifiedLoggingMiddleware for stream");
         }
 
         return manager;
@@ -191,8 +212,9 @@ public class LightAiAutoConfiguration {
     @ConditionalOnMissingBean
     public LightAIClient lightAIClient(ProviderRegistry providerRegistry,
                                       AIEngineRegistry aiEngineRegistry,
-                                      MiddlewareManager<ChatMessage> middlewareManager) {
+                                      MiddlewareManager<ChatMessage> middlewareManager,
+                                      StreamMiddlewareManager streamMiddlewareManager) {
         log.info("Initializing LightAIClient");
-        return new LightAIClient(providerRegistry, aiEngineRegistry, middlewareManager);
+        return new LightAIClient(providerRegistry, aiEngineRegistry, middlewareManager, streamMiddlewareManager);
     }
 }
