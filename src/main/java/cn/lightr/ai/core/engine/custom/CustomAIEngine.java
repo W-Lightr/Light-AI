@@ -4,6 +4,7 @@ import cn.lightr.ai.core.engine.AIEngine;
 import cn.lightr.ai.core.engine.EngineChatRequest;
 import cn.lightr.ai.core.message.ChatMessage;
 import cn.lightr.ai.core.message.MessageRole;
+import cn.lightr.ai.core.message.StreamChunk;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -88,7 +89,7 @@ public class CustomAIEngine implements AIEngine {
     }
 
     @Override
-    public Flux<String> chatStream(EngineChatRequest request) {
+    public Flux<StreamChunk> chatStream(EngineChatRequest request) {
         return Flux.defer(() -> {
             if (!initialized) {
                 return Flux.error(new IllegalStateException("Engine not initialized"));
@@ -178,7 +179,7 @@ public class CustomAIEngine implements AIEngine {
     /**
      * 流式调用自定义API
      */
-    private Flux<String> callCustomAPIStream(EngineChatRequest request) {
+    private Flux<StreamChunk> callCustomAPIStream(EngineChatRequest request) {
         // 示例实现:
         //
         // return webClient.post()
@@ -189,7 +190,9 @@ public class CustomAIEngine implements AIEngine {
         //     .bodyToFlux(String.class)
         //     .map(this::parseSSEChunk);
 
-        // 示例返回
-        return Flux.just("Custom ", "AI ", "stream ", "response");
+        // 示例返回 - 将文本包装为 StreamChunk
+        return Flux.just("Custom ", "AI ", "stream ", "response")
+            .map(StreamChunk::content)
+            .concatWith(Flux.just(StreamChunk.done("stop")));
     }
 }

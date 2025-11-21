@@ -30,7 +30,7 @@ public class StreamChunk {
     /**
      * 是否为推理块
      */
-    private boolean isReasoning;
+    private boolean reasoningBlock;
 
     /**
      * 分块索引
@@ -58,7 +58,7 @@ public class StreamChunk {
     public static StreamChunk content(String content) {
         return StreamChunk.builder()
                 .content(content)
-                .isReasoning(false)
+                .reasoningBlock(false)
                 .isLast(false)
                 .build();
     }
@@ -69,7 +69,7 @@ public class StreamChunk {
     public static StreamChunk reasoning(String reasoning) {
         return StreamChunk.builder()
                 .reasoning(reasoning)
-                .isReasoning(true)
+                .reasoningBlock(true)
                 .isLast(false)
                 .build();
     }
@@ -88,7 +88,7 @@ public class StreamChunk {
      * 获取实际内容（内容或推理）
      */
     public String getActualContent() {
-        return isReasoning ? reasoning : content;
+        return reasoningBlock ? reasoning : content;
     }
 
     /**

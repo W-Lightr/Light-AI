@@ -1,5 +1,6 @@
 package cn.lightr.ai.core.middleware.builtin;
 
+import cn.lightr.ai.core.message.StreamChunk;
 import cn.lightr.ai.core.middleware.MiddlewareContext;
 import cn.lightr.ai.core.middleware.StreamMiddleware;
 import cn.lightr.ai.core.middleware.StreamMiddlewareChain;
@@ -19,7 +20,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class StreamLoggingMiddleware implements StreamMiddleware {
 
     @Override
-    public Flux<String> execute(MiddlewareContext context, StreamMiddlewareChain next) {
+    public Flux<StreamChunk> execute(MiddlewareContext context, StreamMiddlewareChain next) {
         String providerId = context.getProviderConfig().getId();
         String model = context.getModel() != null ? context.getModel() : context.getProviderConfig().getModel();
 
@@ -38,8 +39,13 @@ public class StreamLoggingMiddleware implements StreamMiddleware {
 
         return next.execute(context)
             .doOnNext(chunk -> {
-                chunkCount.incrementAndGet();
-                totalLength.addAndGet(chunk.length());
+                if (chunk.hasContent()) {
+                    chunkCount.incrementAndGet();
+                    String content = chunk.getActualContent();
+                    if (content != null) {
+                        totalLength.addAndGet(content.length());
+                    }
+                }
             })
             .doOnComplete(() -> {
                 long duration = System.currentTimeMillis() - startTime;

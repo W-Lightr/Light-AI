@@ -128,7 +128,7 @@ public class SpringAIEngine implements AIEngine {
                         if (reasoning != null && !reasoning.isEmpty()) {
                             StreamChunk reasoningChunk = StreamChunk.builder()
                                 .reasoning(reasoning)
-                                .isReasoning(true)
+                                .reasoningBlock(true)
                                 .index(index)
                                 .isLast(false)
                                 .metadata(metadata)
@@ -139,7 +139,7 @@ public class SpringAIEngine implements AIEngine {
                             // 再返回内容块
                             StreamChunk contentChunk = StreamChunk.builder()
                                 .content(content != null ? content : "")
-                                .isReasoning(false)
+                                .reasoningBlock(false)
                                 .index(index)
                                 .isLast(false)
                                 .metadata(metadata)
@@ -150,7 +150,7 @@ public class SpringAIEngine implements AIEngine {
                             // 只返回内容块
                             StreamChunk chunk = StreamChunk.builder()
                                 .content(content != null ? content : "")
-                                .isReasoning(false)
+                                .reasoningBlock(false)
                                 .index(index)
                                 .isLast(false)
                                 .metadata(metadata)

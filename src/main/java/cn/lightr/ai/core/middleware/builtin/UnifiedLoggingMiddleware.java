@@ -89,7 +89,7 @@ public class UnifiedLoggingMiddleware implements Middleware<ChatMessage>, Stream
             .doOnNext(chunk -> {
                 if (chunk.hasContent()) {
                     chunkCount.incrementAndGet();
-                    if (chunk.isReasoning()) {
+                    if (chunk.isReasoningBlock()) {
                         reasoningChunkCount.incrementAndGet();
                         if (chunk.getReasoning() != null) {
                             totalLength.addAndGet(chunk.getReasoning().length());
