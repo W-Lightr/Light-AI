@@ -190,9 +190,21 @@ public class CustomAIEngine implements AIEngine {
         //     .bodyToFlux(String.class)
         //     .map(this::parseSSEChunk);
 
-        // 示例返回 - 将文本包装为 StreamChunk
+        // 生成唯一 ID 和模型名称
+        String streamId = "chatcmpl-" + UUID.randomUUID().toString().substring(0, 8);
+        String modelName = request.getModel() != null ? request.getModel() : model;
+
+        // 示例返回 - 使用 OpenAI 格式的 StreamChunk
         return Flux.just("Custom ", "AI ", "stream ", "response")
-            .map(StreamChunk::content)
-            .concatWith(Flux.just(StreamChunk.done("stop")));
+            .index()
+            .map(tuple -> StreamChunk.content(
+                streamId,
+                modelName,
+                tuple.getT2(),  // content
+                tuple.getT1().intValue()  // index
+            ))
+            .concatWith(Flux.just(
+                StreamChunk.done(streamId, modelName, "stop", null)
+            ));
     }
 }

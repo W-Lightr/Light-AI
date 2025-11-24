@@ -50,7 +50,7 @@ public class ChatRequest {
      * 最大 token 数
      */
     @Builder.Default
-    private Integer maxTokens = 2000;
+    private Integer maxTokens = 0;
 
     /**
      * Top P

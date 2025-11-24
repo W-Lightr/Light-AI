@@ -93,11 +93,17 @@ public class SpringAIEngine implements AIEngine {
                 // 创建Prompt，传入运行时options
                 Prompt prompt = new Prompt(messages, runtimeOptions);
 
+                // 生成唯一 ID
+                String streamId = "chatcmpl-" + UUID.randomUUID().toString().substring(0, 8);
+                String modelName = request.getModel() != null ? request.getModel() : "unknown";
+
                 AtomicInteger chunkIndex = new AtomicInteger(0);
+                AtomicInteger totalTokens = new AtomicInteger(0);
 
                 // 使用 chatResponse() 获取完整的 ChatResponse 流
+                // 使用 concatMap 保证顺序，避免消息乱序
                 return chatClient.prompt(prompt).stream().chatResponse()
-                    .flatMap(chatResponse -> {
+                    .concatMap(chatResponse -> {
                         // 从 ChatResponse 中提取信息
                         var result = chatResponse.getResult();
                         if (result == null || result.getOutput() == null) {
@@ -105,67 +111,57 @@ public class SpringAIEngine implements AIEngine {
                         }
 
                         var output = result.getOutput();
-                        String content = output.getText();
+                        String delta = output.getText();
+
+                        // 跳过空内容
+                        if (delta == null || delta.isEmpty()) {
+                            return Flux.empty();
+                        }
 
                         // 检查是否有推理内容（o1/o3 模型）
-                        // Spring AI 的 AssistantMessage 可能包含 metadata
                         Object metadata = output.getMetadata();
-                        String reasoning = null;
-
-                        // 尝试从 metadata 中提取推理内容
-                        if (metadata instanceof java.util.Map) {
-                            @SuppressWarnings("unchecked")
-                            var metadataMap = (java.util.Map<String, Object>) metadata;
-                            Object reasoningObj = metadataMap.get("reasoning");
-                            if (reasoningObj != null) {
-                                reasoning = reasoningObj.toString();
-                            }
-                        }
+                        String reasoning = extractReasoning(metadata);
 
                         int index = chunkIndex.getAndIncrement();
 
                         // 如果有推理内容，先返回推理块
                         if (reasoning != null && !reasoning.isEmpty()) {
-                            StreamChunk reasoningChunk = StreamChunk.builder()
-                                .reasoning(reasoning)
-                                .reasoningBlock(true)
-                                .index(index)
-                                .isLast(false)
-                                .metadata(metadata)
-                                .build();
-
-                            index = chunkIndex.getAndIncrement();
+                            StreamChunk reasoningChunk = StreamChunk.reasoning(
+                                streamId,
+                                modelName,
+                                reasoning,
+                                index
+                            );
 
                             // 再返回内容块
-                            StreamChunk contentChunk = StreamChunk.builder()
-                                .content(content != null ? content : "")
-                                .reasoningBlock(false)
-                                .index(index)
-                                .isLast(false)
-                                .metadata(metadata)
-                                .build();
+                            StreamChunk contentChunk = StreamChunk.content(
+                                streamId,
+                                modelName,
+                                delta,
+                                chunkIndex.getAndIncrement()
+                            );
 
                             return Flux.just(reasoningChunk, contentChunk);
                         } else {
                             // 只返回内容块
-                            StreamChunk chunk = StreamChunk.builder()
-                                .content(content != null ? content : "")
-                                .reasoningBlock(false)
-                                .index(index)
-                                .isLast(false)
-                                .metadata(metadata)
-                                .build();
-                            return Flux.just(chunk);
+                            return Flux.just(
+                                StreamChunk.content(streamId, modelName, delta, index)
+                            );
                         }
                     })
                     .concatWith(Flux.defer(() -> {
                         // 在流结束时发送完成块
-                        StreamChunk doneChunk = StreamChunk.builder()
-                            .finishReason("stop")
-                            .isLast(true)
-                            .index(chunkIndex.get())
-                            .build();
-                        return Flux.just(doneChunk);
+                        // 尝试获取 token 使用情况（如果可用）
+                        StreamChunk.Usage usage = null;
+                        if (totalTokens.get() > 0) {
+                            usage = StreamChunk.Usage.builder()
+                                .totalTokens(totalTokens.get())
+                                .build();
+                        }
+
+                        return Flux.just(
+                            StreamChunk.done(streamId, modelName, "stop", usage)
+                        );
                     }));
 
             } catch (Exception e) {
@@ -173,6 +169,21 @@ public class SpringAIEngine implements AIEngine {
                 return Flux.error(e);
             }
         });
+    }
+
+    /**
+     * 从 metadata 中提取推理内容
+     */
+    private String extractReasoning(Object metadata) {
+        if (metadata instanceof java.util.Map) {
+            @SuppressWarnings("unchecked")
+            var metadataMap = (java.util.Map<String, Object>) metadata;
+            Object reasoningObj = metadataMap.get("reasoning");
+            if (reasoningObj != null) {
+                return reasoningObj.toString();
+            }
+        }
+        return null;
     }
 
     @Override

@@ -41,9 +41,14 @@ public class StreamLoggingMiddleware implements StreamMiddleware {
             .doOnNext(chunk -> {
                 if (chunk.hasContent()) {
                     chunkCount.incrementAndGet();
-                    String content = chunk.getActualContent();
+                    // 获取内容或推理
+                    String content = chunk.getContent();
+                    String reasoning = chunk.getReasoning();
                     if (content != null) {
                         totalLength.addAndGet(content.length());
+                    }
+                    if (reasoning != null) {
+                        totalLength.addAndGet(reasoning.length());
                     }
                 }
             })

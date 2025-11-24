@@ -1,13 +1,17 @@
 package cn.lightr.ai.core.message;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /**
- * 流式响应块
- * 包含完整的流式数据：内容、推理、元数据等
+ * 流式响应块（兼容 OpenAI 格式）
+ * 对应 OpenAI 的 ChatCompletionChunk 格式
  *
  * @author Lightr
  */
@@ -15,87 +19,374 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class StreamChunk {
 
     /**
-     * 内容分块（常规输出）
+     * 唯一标识符
+     * OpenAI: id (e.g., "chatcmpl-123")
      */
-    private String content;
+    private String id;
 
     /**
-     * 推理内容分块（o1/o3模型）
+     * 对象类型
+     * OpenAI: object = "chat.completion.chunk"
      */
-    private String reasoning;
+    private String object;
 
     /**
-     * 是否为推理块
+     * 创建时间戳（Unix 时间戳）
+     * OpenAI: created
      */
-    private boolean reasoningBlock;
+    private Long created;
 
     /**
-     * 分块索引
+     * 使用的模型
+     * OpenAI: model (e.g., "gpt-3.5-turbo")
      */
-    private Integer index;
+    private String model;
 
     /**
-     * 完成原因（仅最后一块）
+     * 系统指纹（可选）
+     * OpenAI: system_fingerprint
      */
-    private String finishReason;
+    @JsonProperty("system_fingerprint")
+    private String systemFingerprint;
 
     /**
-     * 是否为最后一块
+     * 选择列表（通常只有一个）
+     * OpenAI: choices
      */
-    private boolean isLast;
+    private List<Choice> choices;
 
     /**
-     * 元数据（可选）
+     * 使用情况（仅最后一块）
+     * OpenAI: usage
      */
-    private Object metadata;
+    private Usage usage;
+
+    /**
+     * Choice 对象
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Choice {
+        /**
+         * 选择索引
+         * OpenAI: index
+         */
+        private Integer index;
+
+        /**
+         * 增量消息
+         * OpenAI: delta
+         */
+        private Delta delta;
+
+        /**
+         * 日志概率（可选）
+         * OpenAI: logprobs
+         */
+        private Object logprobs;
+
+        /**
+         * 完成原因（仅最后一块）
+         * OpenAI: finish_reason (stop, length, content_filter, tool_calls, null)
+         */
+        @JsonProperty("finish_reason")
+        private String finishReason;
+    }
+
+    /**
+     * Delta 对象（增量内容）
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Delta {
+        /**
+         * 角色（仅第一块）
+         * OpenAI: role (assistant, user, system, tool)
+         */
+        private String role;
+
+        /**
+         * 内容增量
+         * OpenAI: content
+         */
+        private String content;
+
+        /**
+         * 工具调用（可选）
+         * OpenAI: tool_calls
+         */
+        @JsonProperty("tool_calls")
+        private List<ToolCall> toolCalls;
+
+        /**
+         * 推理内容（o1/o3 模型）
+         * 扩展字段，兼容 OpenAI o1 系列
+         */
+        private String reasoning;
+
+        /**
+         * 函数调用（已废弃，用 tool_calls 代替）
+         * OpenAI: function_call (deprecated)
+         */
+        @JsonProperty("function_call")
+        @Deprecated
+        private Object functionCall;
+    }
+
+    /**
+     * 工具调用对象
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class ToolCall {
+        /**
+         * 工具调用索引
+         */
+        private Integer index;
+
+        /**
+         * 工具调用 ID
+         */
+        private String id;
+
+        /**
+         * 类型（通常是 "function"）
+         */
+        private String type;
+
+        /**
+         * 函数信息
+         */
+        private Function function;
+    }
+
+    /**
+     * 函数对象
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Function {
+        /**
+         * 函数名称
+         */
+        private String name;
+
+        /**
+         * 函数参数（JSON 字符串）
+         */
+        private String arguments;
+    }
+
+    /**
+     * 使用情况对象
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Usage {
+        /**
+         * 提示词令牌数
+         */
+        @JsonProperty("prompt_tokens")
+        private Integer promptTokens;
+
+        /**
+         * 完成令牌数
+         */
+        @JsonProperty("completion_tokens")
+        private Integer completionTokens;
+
+        /**
+         * 总令牌数
+         */
+        @JsonProperty("total_tokens")
+        private Integer totalTokens;
+
+        /**
+         * 完成令牌详情（可选）
+         */
+        @JsonProperty("completion_tokens_details")
+        private CompletionTokensDetails completionTokensDetails;
+    }
+
+    /**
+     * 完成令牌详情
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class CompletionTokensDetails {
+        /**
+         * 推理令牌数（o1 模型）
+         */
+        @JsonProperty("reasoning_tokens")
+        private Integer reasoningTokens;
+    }
+
+    // ============ 便捷构建方法 ============
 
     /**
      * 创建内容块
      */
-    public static StreamChunk content(String content) {
+    public static StreamChunk content(String id, String model, String content, Integer index) {
         return StreamChunk.builder()
-                .content(content)
-                .reasoningBlock(false)
-                .isLast(false)
+                .id(id)
+                .object("chat.completion.chunk")
+                .created(System.currentTimeMillis() / 1000)
+                .model(model)
+                .choices(List.of(
+                        Choice.builder()
+                                .index(index != null ? index : 0)
+                                .delta(Delta.builder()
+                                        .content(content)
+                                        .build())
+                                .build()
+                ))
                 .build();
     }
 
     /**
-     * 创建推理块
+     * 创建推理块（o1/o3 模型）
      */
-    public static StreamChunk reasoning(String reasoning) {
+    public static StreamChunk reasoning(String id, String model, String reasoning, Integer index) {
         return StreamChunk.builder()
-                .reasoning(reasoning)
-                .reasoningBlock(true)
-                .isLast(false)
+                .id(id)
+                .object("chat.completion.chunk")
+                .created(System.currentTimeMillis() / 1000)
+                .model(model)
+                .choices(List.of(
+                        Choice.builder()
+                                .index(index != null ? index : 0)
+                                .delta(Delta.builder()
+                                        .reasoning(reasoning)
+                                        .build())
+                                .build()
+                ))
                 .build();
     }
 
     /**
      * 创建完成块
      */
-    public static StreamChunk done(String finishReason) {
+    public static StreamChunk done(String id, String model, String finishReason, Usage usage) {
         return StreamChunk.builder()
-                .finishReason(finishReason)
-                .isLast(true)
+                .id(id)
+                .object("chat.completion.chunk")
+                .created(System.currentTimeMillis() / 1000)
+                .model(model)
+                .choices(List.of(
+                        Choice.builder()
+                                .index(0)
+                                .delta(Delta.builder().build())
+                                .finishReason(finishReason != null ? finishReason : "stop")
+                                .build()
+                ))
+                .usage(usage)
                 .build();
     }
 
     /**
-     * 获取实际内容（内容或推理）
+     * 创建第一块（包含角色）
      */
-    public String getActualContent() {
-        return reasoningBlock ? reasoning : content;
+    public static StreamChunk first(String id, String model, String role) {
+        return StreamChunk.builder()
+                .id(id)
+                .object("chat.completion.chunk")
+                .created(System.currentTimeMillis() / 1000)
+                .model(model)
+                .choices(List.of(
+                        Choice.builder()
+                                .index(0)
+                                .delta(Delta.builder()
+                                        .role(role != null ? role : "assistant")
+                                        .build())
+                                .build()
+                ))
+                .build();
     }
+
+    // ============ 辅助方法 ============
 
     /**
      * 是否有内容
      */
     public boolean hasContent() {
-        return (content != null && !content.isEmpty()) ||
-               (reasoning != null && !reasoning.isEmpty());
+        if (choices == null || choices.isEmpty()) {
+            return false;
+        }
+        Delta delta = choices.get(0).getDelta();
+        if (delta == null) {
+            return false;
+        }
+        return (delta.getContent() != null && !delta.getContent().isEmpty()) ||
+               (delta.getReasoning() != null && !delta.getReasoning().isEmpty());
+    }
+
+    /**
+     * 获取内容
+     */
+    public String getContent() {
+        if (choices == null || choices.isEmpty()) {
+            return null;
+        }
+        Delta delta = choices.get(0).getDelta();
+        return delta != null ? delta.getContent() : null;
+    }
+
+    /**
+     * 获取推理内容
+     */
+    public String getReasoning() {
+        if (choices == null || choices.isEmpty()) {
+            return null;
+        }
+        Delta delta = choices.get(0).getDelta();
+        return delta != null ? delta.getReasoning() : null;
+    }
+
+    /**
+     * 获取完成原因
+     */
+    public String getFinishReason() {
+        if (choices == null || choices.isEmpty()) {
+            return null;
+        }
+        return choices.get(0).getFinishReason();
+    }
+
+    /**
+     * 是否为最后一块
+     */
+    public boolean isLast() {
+        String finishReason = getFinishReason();
+        return finishReason != null && !finishReason.isEmpty();
+    }
+
+    /**
+     * 是否为推理块
+     */
+    public boolean isReasoningBlock() {
+        String reasoning = getReasoning();
+        return reasoning != null && !reasoning.isEmpty();
     }
 }
