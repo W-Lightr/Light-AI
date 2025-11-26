@@ -85,10 +85,16 @@ public class ProviderConfig {
     private MultiValueMap<String, String> headers;
 
     /**
-     * 额外配置参数
+     * 额外配置参数 如temperature, max_tokens, top_p, presence_penalty, frequency_penalty, logit_bias
      */
-    @JsonProperty("extra")
-    private Map<String, Object> extra;
+    @JsonProperty("extraArg")
+    private Map<String, Object> extraArg;
+
+    /**
+     * 模型额外配置参数
+     */
+    @JsonProperty("extraBody")
+    private Map<String, Object> extraBody;
 
     /**
      * 超时时间(毫秒)
@@ -153,13 +159,22 @@ public class ProviderConfig {
     }
 
     /**
-     * 获取或初始化 extra
+     * 获取或初始化 extraArg
      */
-    public Map<String, Object> getExtra() {
-        if (extra == null) {
-            extra = new HashMap<>();
+    public Map<String, Object> getExtraArg() {
+        if (extraArg == null) {
+            extraArg = new HashMap<>();
         }
-        return extra;
+        return extraArg;
+    }
+    /**
+     * 获取或初始化 extraBody
+     */
+    public Map<String, Object> getExtraBody() {
+        if (extraBody == null) {
+            extraBody = new HashMap<>();
+        }
+        return extraBody;
     }
 
     /**
@@ -172,8 +187,11 @@ public class ProviderConfig {
     /**
      * 添加额外参数
      */
-    public void addExtra(String key, Object value) {
-        getExtra().put(key, value);
+    public void addExtraBody(String key, Object value) {
+        getExtraBody().put(key, value);
+    }
+    public void addExtraArg(String key, Object value) {
+        getExtraArg().put(key, value);
     }
 
     /**

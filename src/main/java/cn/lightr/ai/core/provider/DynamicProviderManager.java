@@ -129,7 +129,9 @@ public class DynamicProviderManager implements ApplicationRunner {
 
                 // 后加载的配置会覆盖先加载的（按优先级）
                 for (ProviderConfig config : configs) {
-                    allConfigs.put(config.getId(), config);
+                    if (config.getEnabled()){
+                        allConfigs.put(config.getId(), config);
+                    }
                 }
             } catch (Exception e) {
                 log.error("从配置源加载失败: {}", source.getSourceName(), e);
@@ -205,7 +207,8 @@ public class DynamicProviderManager implements ApplicationRunner {
             && Objects.equals(c1.getBaseUrl(), c2.getBaseUrl())
             && Objects.equals(c1.getApiKey(), c2.getApiKey())
             && Objects.equals(c1.getEnabled(), c2.getEnabled())
-            && Objects.equals(c1.getExtra(), c2.getExtra());
+            && Objects.equals(c1.getExtraBody().isEmpty(), c2.getExtraBody().isEmpty())
+            && Objects.equals(c1.getExtraArg().isEmpty(), c2.getExtraArg().isEmpty());
     }
 
     /**

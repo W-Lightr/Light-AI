@@ -106,7 +106,7 @@ public class LightAIClient {
                     .providerConfig(config)
                     .messages(request.getMessages())
                     .systemPrompt(request.getSystemPrompt())
-                    .model(request.getModel())
+                    .model(request.getModel()!=null ? request.getModel() : config.getModel())
                     .temperature(request.getTemperature())
                     .maxTokens(request.getMaxTokens())
                     .stream(true)
