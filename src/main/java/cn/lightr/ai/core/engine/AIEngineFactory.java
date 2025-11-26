@@ -9,9 +9,9 @@ import org.springframework.ai.model.SimpleApiKey;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.ai.zhipuai.ZhiPuAiChatModel;
-import org.springframework.ai.zhipuai.ZhiPuAiChatOptions;
-import org.springframework.ai.zhipuai.api.ZhiPuAiApi;
+// import org.springframework.ai.zhipuai.ZhiPuAiChatModel;
+// import org.springframework.ai.zhipuai.ZhiPuAiChatOptions;
+// import org.springframework.ai.zhipuai.api.ZhiPuAiApi;
 
 /**
  * AI引擎工厂
@@ -67,7 +67,7 @@ public class AIEngineFactory {
             case "moonshot":
                 return createOpenAiCompatibleModel(config);
             case "zhipu":
-                return createZhipuCompatibleModel(config);
+                // return createZhipuCompatibleModel(config);
 
             // 可以添加其他Spring AI支持的模型
             // case "anthropic":
@@ -153,66 +153,66 @@ public class AIEngineFactory {
     /**
      * 创建智谱AI兼容的模型
      */
-    private ChatModel createZhipuCompatibleModel(ProviderConfig config) {
-        // 创建ZhiPuAiApi实例，配置API Key
-        ZhiPuAiApi.Builder apiBuilder = ZhiPuAiApi.builder();
-
-        // 设置API Key（必需）
-        if (config.getApiKey() != null && !config.getApiKey().isBlank()) {
-            apiBuilder.apiKey(config.getApiKey());
-        } else {
-            throw new IllegalArgumentException("API Key is required for provider: " + config.getId());
-        }
-
-        // 设置Base URL（可选，智谱AI有默认值）
-        if (config.getBaseUrl() != null && !config.getBaseUrl().isBlank()) {
-            apiBuilder.baseUrl(config.getBaseUrl());
-        }
-        //completionsPath
-        if (config.getCompletionsPath() != null && !config.getCompletionsPath().isBlank()) {
-            apiBuilder.completionsPath(config.getCompletionsPath());
-        }
-        ZhiPuAiApi api = apiBuilder.build();
-
-        // 配置Chat Options
-        ZhiPuAiChatOptions.Builder optionsBuilder = ZhiPuAiChatOptions.builder()
-                .model(config.getModel());
-
-        // 应用通用参数配置
-        applyCommonChatOptions(config, new ChatOptionsAdapter() {
-            @Override
-            public void setTemperature(Double value) {
-                optionsBuilder.temperature(value);
-            }
-
-            @Override
-            public void setMaxTokens(Integer value) {
-                optionsBuilder.maxTokens(value);
-            }
-
-            @Override
-            public void setTopP(Double value) {
-                optionsBuilder.topP(value);
-            }
-        });
-
-        // 智谱AI特有参数
-        if (config.getExtraArg() != null) {
-            if (config.getExtraArg().containsKey("requestId")) {
-                optionsBuilder.requestId((String) config.getExtraArg().get("requestId"));
-            }
-
-            if (config.getExtraArg().containsKey("doSample")) {
-                Object doSample = config.getExtraArg().get("doSample");
-                optionsBuilder.doSample(doSample instanceof Boolean ? (Boolean) doSample : null);
-            }
-        }
-
-        ZhiPuAiChatOptions options = optionsBuilder.build();
-
-        // 使用Builder模式创建ZhiPuAiChatModel
-        return new ZhiPuAiChatModel(api, options);
-    }
+    // private ChatModel createZhipuCompatibleModel(ProviderConfig config) {
+    //     // 创建ZhiPuAiApi实例，配置API Key
+    //     ZhiPuAiApi.Builder apiBuilder = ZhiPuAiApi.builder();
+    //
+    //     // 设置API Key（必需）
+    //     if (config.getApiKey() != null && !config.getApiKey().isBlank()) {
+    //         apiBuilder.apiKey(config.getApiKey());
+    //     } else {
+    //         throw new IllegalArgumentException("API Key is required for provider: " + config.getId());
+    //     }
+    //
+    //     // 设置Base URL（可选，智谱AI有默认值）
+    //     if (config.getBaseUrl() != null && !config.getBaseUrl().isBlank()) {
+    //         apiBuilder.baseUrl(config.getBaseUrl());
+    //     }
+    //     //completionsPath
+    //     if (config.getCompletionsPath() != null && !config.getCompletionsPath().isBlank()) {
+    //         apiBuilder.completionsPath(config.getCompletionsPath());
+    //     }
+    //     ZhiPuAiApi api = apiBuilder.build();
+    //
+    //     // 配置Chat Options
+    //     ZhiPuAiChatOptions.Builder optionsBuilder = ZhiPuAiChatOptions.builder()
+    //             .model(config.getModel());
+    //
+    //     // 应用通用参数配置
+    //     applyCommonChatOptions(config, new ChatOptionsAdapter() {
+    //         @Override
+    //         public void setTemperature(Double value) {
+    //             optionsBuilder.temperature(value);
+    //         }
+    //
+    //         @Override
+    //         public void setMaxTokens(Integer value) {
+    //             optionsBuilder.maxTokens(value);
+    //         }
+    //
+    //         @Override
+    //         public void setTopP(Double value) {
+    //             optionsBuilder.topP(value);
+    //         }
+    //     });
+    //
+    //     // 智谱AI特有参数
+    //     if (config.getExtraArg() != null) {
+    //         if (config.getExtraArg().containsKey("requestId")) {
+    //             optionsBuilder.requestId((String) config.getExtraArg().get("requestId"));
+    //         }
+    //
+    //         if (config.getExtraArg().containsKey("doSample")) {
+    //             Object doSample = config.getExtraArg().get("doSample");
+    //             optionsBuilder.doSample(doSample instanceof Boolean ? (Boolean) doSample : null);
+    //         }
+    //     }
+    //
+    //     ZhiPuAiChatOptions options = optionsBuilder.build();
+    //
+    //     // 使用Builder模式创建ZhiPuAiChatModel
+    //     return new ZhiPuAiChatModel(api, options);
+    // }
 
     /**
      * 通用参数配置适配器接口

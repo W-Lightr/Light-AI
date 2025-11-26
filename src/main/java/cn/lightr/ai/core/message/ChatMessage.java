@@ -1,6 +1,8 @@
 package cn.lightr.ai.core.message;
 
 import cn.lightr.ai.core.tool.ToolCall;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -12,149 +14,296 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 聊天消息类
+ * OpenAI 兼容的聊天消息/响应类
+ * 同时支持作为请求消息和响应消息使用
+ *
+ * @author Lightr
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class ChatMessage {
 
+    // ============ OpenAI 响应格式字段 ============
+
     /**
-     * 消息 ID
+     * 唯一标识符 (响应时使用)
+     * OpenAI: id (e.g., "chatcmpl-123")
      */
     @JsonProperty("id")
     private String id;
 
     /**
-     * 消息角色: user, assistant, system, tool
+     * 对象类型 (响应时使用)
+     * OpenAI: object = "chat.completion"
      */
-    @JsonProperty("role")
+    @JsonProperty("object")
+    @Builder.Default
+    private String object = "chat.completion";
+
+    /**
+     * 创建时间戳 (响应时使用,Unix 时间戳,秒)
+     * OpenAI: created
+     */
+    @JsonProperty("created")
+    private Long created;
+
+    /**
+     * 使用的模型 (响应时使用)
+     * OpenAI: model
+     */
+    @JsonProperty("model")
+    private String model;
+
+    /**
+     * 系统指纹 (可选,响应时使用)
+     * OpenAI: system_fingerprint
+     */
+    @JsonProperty("system_fingerprint")
+    private String systemFingerprint;
+
+    /**
+     * 选择列表 (响应时使用)
+     * OpenAI: choices
+     */
+    @JsonProperty("choices")
+    private List<Choice> choices;
+
+    /**
+     * 使用情况 (响应时使用)
+     * OpenAI: usage
+     */
+    @JsonProperty("usage")
+    private Usage usage;
+
+    // ============ 简化字段(用于请求或内部使用) ============
+
+    /**
+     * 消息角色 (请求时使用)
+     */
+    @JsonIgnore
     private MessageRole role;
 
     /**
-     * 消息内容
+     * 消息内容 (请求时使用)
      */
-    @JsonProperty("content")
+    @JsonIgnore
     private String content;
 
     /**
      * 消息名称(可选,用于多用户对话)
      */
-    @JsonProperty("name")
+    @JsonIgnore
     private String name;
 
     /**
-     * 工具调用列表
+     * 创建时间 (内部使用)
      */
-    @JsonProperty("toolCalls")
-    private List<ToolCall> toolCalls;
-
-    /**
-     * 工具调用 ID (当 role 为 tool 时使用)
-     */
-    @JsonProperty("toolCallId")
-    private String toolCallId;
-
-    /**
-     * 附件列表(图片、文件等)
-     */
-    @JsonProperty("attachments")
-    private List<MessageAttachment> attachments;
-
-    /**
-     * 推理/思考过程内容（用于支持 o1/o3 等推理模型的思维链）
-     */
-    @JsonProperty("reasoning")
-    private String reasoning;
-
-    /**
-     * 推理过程使用的 token 数
-     */
-    @JsonProperty("reasoningTokens")
-    private Integer reasoningTokens;
-
-    /**
-     * 创建时间
-     */
-    @JsonProperty("createdAt")
-    @Builder.Default
-    private Instant createdAt = Instant.now();
+    @JsonIgnore
+    private Instant createdAt;
 
     /**
      * 更新时间
      */
-    @JsonProperty("updatedAt")
+    @JsonIgnore
     private Instant updatedAt;
 
-    /**
-     * Token 使用统计
-     */
-    @JsonProperty("usage")
-    private TokenUsage usage;
+
+
+    // ============ OpenAI 响应格式内部类 ============
 
     /**
-     * 完成原因: stop, length, tool_calls, content_filter
+     * Choice 对象
      */
-    @JsonProperty("finishReason")
-    private String finishReason;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Choice {
+        /**
+         * 选择索引
+         */
+        @JsonProperty("index")
+        @Builder.Default
+        private Integer index = 0;
 
-    /**
-     * 元数据
-     */
-    @JsonProperty("metadata")
-    private Map<String, Object> metadata;
+        /**
+         * 消息内容
+         */
+        @JsonProperty("message")
+        private Message message;
 
-    /**
-     * 是否是用户消息
-     */
-    public boolean isUser() {
-        return MessageRole.USER.equals(role);
+        /**
+         * 日志概率（可选）
+         */
+        @JsonProperty("logprobs")
+        private Object logprobs;
+
+        /**
+         * 完成原因
+         */
+        @JsonProperty("finish_reason")
+        private String finishReason;
     }
 
     /**
-     * 是否是助手消息
+     * Message 对象
      */
-    public boolean isAssistant() {
-        return MessageRole.ASSISTANT.equals(role);
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Message {
+        /**
+         * 角色
+         */
+        @JsonProperty("role")
+        private String role;
+
+        /**
+         * 内容
+         */
+        @JsonProperty("content")
+        private String content;
+
+        /**
+         * 工具调用
+         */
+        @JsonProperty("tool_calls")
+        private List<ToolCall> toolCalls;
+
+        /**
+         * 推理内容
+         */
+        @JsonProperty("reasoning")
+        private String reasoning;
+
+        /**
+         * 函数调用（已废弃）
+         */
+        @JsonProperty("function_call")
+        @Deprecated
+        private Object functionCall;
     }
 
     /**
-     * 是否是系统消息
+     * Usage 对象
      */
-    public boolean isSystem() {
-        return MessageRole.SYSTEM.equals(role);
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Usage {
+        @JsonProperty("prompt_tokens")
+        private Integer promptTokens;
+
+        @JsonProperty("completion_tokens")
+        private Integer completionTokens;
+
+        @JsonProperty("total_tokens")
+        private Integer totalTokens;
+
+        @JsonProperty("completion_tokens_details")
+        private CompletionTokensDetails completionTokensDetails;
     }
 
     /**
-     * 是否是工具消息
+     * 完成令牌详情
      */
-    public boolean isTool() {
-        return MessageRole.TOOL.equals(role);
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class CompletionTokensDetails {
+        @JsonProperty("reasoning_tokens")
+        private Integer reasoningTokens;
+    }
+
+    // ============ 工厂方法 ============
+
+    /**
+     * 创建用户消息(用于请求)
+     */
+    public static ChatMessage user(String content) {
+        return ChatMessage.builder()
+                .role(MessageRole.USER)
+                .content(content)
+                .createdAt(Instant.now())
+                .build();
     }
 
     /**
-     * 是否包含工具调用
+     * 创建系统消息(用于请求)
      */
-    public boolean hasToolCalls() {
-        return toolCalls != null && !toolCalls.isEmpty();
+    public static ChatMessage system(String content) {
+        return ChatMessage.builder()
+                .role(MessageRole.SYSTEM)
+                .content(content)
+                .createdAt(Instant.now())
+                .build();
     }
 
     /**
-     * 是否包含推理内容
+     * 创建助手消息(用于请求)
      */
-    public boolean hasReasoning() {
-        return reasoning != null && !reasoning.isEmpty();
+    public static ChatMessage assistant(String content) {
+        return ChatMessage.builder()
+                .role(MessageRole.ASSISTANT)
+                .content(content)
+                .createdAt(Instant.now())
+                .build();
     }
 
     /**
-     * 获取完整内容（包括推理和答案）
-     * 适用于需要展示完整思考过程的场景
+     * 从简单字段创建 OpenAI 格式响应
      */
-    public String getFullContent() {
-        if (hasReasoning()) {
-            return "<think>\n" + reasoning + "\n</think>\n\n" + content;
+    public static ChatMessage createResponse(String id, String model, String role, String content, String finishReason, TokenUsage tokenUsage) {
+        // 构建 Message
+        Message message = Message.builder()
+                .role(role)
+                .content(content)
+                .build();
+
+        // 构建 Choice
+        Choice choice = Choice.builder()
+                .index(0)
+                .message(message)
+                .finishReason(finishReason != null ? finishReason : "stop")
+                .build();
+
+        // 构建 Usage
+        Usage usage = null;
+        if (tokenUsage != null) {
+            usage = Usage.builder()
+                    .promptTokens(tokenUsage.getPromptTokens())
+                    .completionTokens(tokenUsage.getCompletionTokens())
+                    .totalTokens(tokenUsage.getTotalTokens())
+                    .build();
+
+            if (tokenUsage.getCompletionTokens() != null && tokenUsage.getCompletionTokens() > 0) {
+                usage.setCompletionTokensDetails(
+                        CompletionTokensDetails.builder()
+                                .reasoningTokens(tokenUsage.getCompletionTokens())
+                                .build()
+                );
+            }
         }
-        return content;
+
+        // 构建 ChatMessage
+        return ChatMessage.builder()
+                .id(id)
+                .object("chat.completion")
+                .created(System.currentTimeMillis() / 1000)
+                .model(model)
+                .content(content)
+                .choices(List.of(choice))
+                .usage(usage)
+                .build();
     }
 }

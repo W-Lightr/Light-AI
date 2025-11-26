@@ -5,6 +5,7 @@ import cn.lightr.ai.core.engine.EngineChatRequest;
 import cn.lightr.ai.core.message.ChatMessage;
 import cn.lightr.ai.core.message.MessageRole;
 import cn.lightr.ai.core.message.StreamChunk;
+import cn.lightr.ai.core.message.TokenUsage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -71,7 +72,7 @@ public class SpringAIEngine implements AIEngine {
 
                 // 调用Spring AI
                 return Mono.fromCallable(() -> chatClient.prompt(prompt).call().chatResponse())
-                    .map(this::convertToChatMessage);
+                    .map(response -> convertToChatMessage(response, request));
 
             } catch (Exception e) {
                 log.error("Spring AI chat error", e);
@@ -240,15 +241,49 @@ public class SpringAIEngine implements AIEngine {
     }
 
     /**
-     * 转换Spring AI响应为ChatMessage
+     * 转换Spring AI响应为 ChatMessage（OpenAI 兼容格式）
      */
-    private ChatMessage convertToChatMessage(ChatResponse response) {
+    private ChatMessage convertToChatMessage(ChatResponse response, EngineChatRequest request) {
         log.debug("Spring AI response: {}", response);
-        return ChatMessage.builder()
-            .id(UUID.randomUUID().toString())
-            .role(MessageRole.ASSISTANT)
-            .content(response.getResult().getOutput().getText())
-            .createdAt(Instant.now())
-            .build();
+
+        // 生成唯一ID
+        String messageId = "chatcmpl-" + UUID.randomUUID().toString().substring(0, 8);
+        String modelName = response.getMetadata().getModel();
+
+        // 提取内容和推理
+        var result = response.getResult();
+        var output = result.getOutput();
+        String content = output.getText();
+
+        // 检查是否有推理内容（o1/o3 模型）
+        Object metadata = output.getMetadata();
+        String reasoning = extractReasoning(metadata);
+
+        // 构建使用情况
+        TokenUsage tokenUsage = null;
+        var responseMetadata = response.getMetadata();
+        if (responseMetadata != null && responseMetadata.getUsage() != null) {
+            var usageInfo = responseMetadata.getUsage();
+            tokenUsage = TokenUsage.builder()
+                .promptTokens(usageInfo.getPromptTokens() != null ? usageInfo.getPromptTokens().intValue() : null)
+                .completionTokens(usageInfo.getCompletionTokens() != null ? usageInfo.getCompletionTokens().intValue() : null)
+                .totalTokens(usageInfo.getTotalTokens() != null ? usageInfo.getTotalTokens().intValue() : null)
+                .build();
+        }
+
+        // 获取完成原因
+        String finishReason = result.getMetadata() != null && result.getMetadata().getFinishReason() != null
+                ? result.getMetadata().getFinishReason()
+                : "stop";
+
+        // 使用 createResponse 方法创建 OpenAI 格式响应
+        return ChatMessage.createResponse(
+                messageId,
+                modelName,
+                "assistant",
+                content,
+                finishReason,
+                tokenUsage
+        );
     }
 }

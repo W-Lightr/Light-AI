@@ -68,16 +68,23 @@ public class CustomAIEngine implements AIEngine {
                 // 1. 构建请求体 (JSON)
                 // 2. 调用API (HTTP POST)
                 // 3. 解析响应
-                // 4. 转换为ChatMessage
+                // 4. 转换为 ChatMessage（OpenAI 格式）
 
                 String responseContent = callCustomAPI(request);
 
-                ChatMessage response = ChatMessage.builder()
-                    .id(UUID.randomUUID().toString())
-                    .role(MessageRole.ASSISTANT)
-                    .content(responseContent)
-                    .createdAt(Instant.now())
-                    .build();
+                // 生成唯一ID
+                String messageId = "chatcmpl-" + UUID.randomUUID().toString().substring(0, 8);
+                String modelName = request.getModel() != null ? request.getModel() : model;
+
+                // 使用 createResponse 方法创建 OpenAI 格式响应
+                ChatMessage response = ChatMessage.createResponse(
+                        messageId,
+                        modelName,
+                        "assistant",
+                        responseContent,
+                        "stop",
+                        null  // 如果你的API返回了usage信息，可以在这里设置
+                );
 
                 return Mono.just(response);
 
