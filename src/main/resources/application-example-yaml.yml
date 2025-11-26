@@ -1,0 +1,84 @@
+lightr:
+  ai:
+    # 是否启用Light AI
+    enabled: true
+
+    # Provider配置（YAML配置源，优先级高于JSON）
+    providers:
+      # OpenAI官方
+      openai-main:
+        type: openai
+        name: "OpenAI官方"
+        base-url: https://api.openai.com/v1
+        api-key: ${OPENAI_API_KEY}
+        model: gpt-4o
+        enabled: true
+        engine-type: spring-ai
+        extra-arg:
+          temperature: 0.7
+          maxTokens: 2000
+
+      # 智谱AI
+      zhipu-prod:
+        type: zhipuai
+        name: "智谱AI生产环境"
+        base-url: https://open.bigmodel.cn/api/paas/v4
+        api-key: ${ZHIPU_API_KEY}
+        model: glm-4
+        enabled: true
+        engine-type: spring-ai
+        extra-arg:
+          temperature: 0.7
+          maxTokens: 2000
+          doSample: true
+
+      # DeepSeek
+      deepseek-main:
+        type: deepseek
+        name: "DeepSeek"
+        base-url: https://api.deepseek.com/v1
+        api-key: ${DEEPSEEK_API_KEY}
+        model: deepseek-chat
+        enabled: true
+        engine-type: spring-ai
+        extra-arg:
+          temperature: 0.7
+          maxTokens: 4000
+
+      # 月之暗面
+      moonshot-main:
+        type: moonshot
+        name: "月之暗面"
+        base-url: https://api.moonshot.cn/v1
+        api-key: ${MOONSHOT_API_KEY}
+        model: moonshot-v1-8k
+        enabled: true
+        engine-type: spring-ai
+        extra-arg:
+          temperature: 0.7
+          maxTokens: 8000
+
+    # 配置源设置
+    config:
+      # 配置源类型：json（JSON文件）, yaml（application.yml）
+      source: json
+      # JSON配置文件路径（当source=json时使用）
+      file: classpath:ai-providers.json
+      # 是否在启动时自动初始化Provider
+      auto-init: true
+
+    # 日志配置
+    logging:
+      enabled: true
+      log-request-details: true
+      log-response-details: true
+      max-content-length: 500
+
+    # 重试配置
+    retry:
+      enabled: true
+      max-attempts: 3
+      initial-backoff-seconds: 2
+      max-backoff-seconds: 10
+      only-retry-transient: true
+      disable-spring-ai-retry: true

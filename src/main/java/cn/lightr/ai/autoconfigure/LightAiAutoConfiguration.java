@@ -3,6 +3,7 @@ package cn.lightr.ai.autoconfigure;
 import cn.lightr.ai.core.client.LightAIClient;
 import cn.lightr.ai.core.config.source.JsonConfigSource;
 import cn.lightr.ai.core.config.source.ProviderConfigSource;
+import cn.lightr.ai.core.config.source.YamlConfigSource;
 import cn.lightr.ai.core.engine.AIEngineFactory;
 import cn.lightr.ai.core.engine.AIEngineRegistry;
 import cn.lightr.ai.core.message.ChatMessage;
@@ -77,6 +78,18 @@ public class LightAiAutoConfiguration {
                                           ProviderRegistry providerRegistry) {
         log.info("Initializing ProviderFactory");
         return new ProviderFactory(aiEngineFactory, aiEngineRegistry, providerRegistry);
+    }
+
+    /**
+     * 配置 YamlConfigSource
+     * 从application.yml的lightr.ai.providers读取配置
+     * 优先级高于JsonConfigSource
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "yamlConfigSource")
+    public YamlConfigSource yamlConfigSource(LightAiProperties properties) {
+        log.info("Initializing YamlConfigSource");
+        return new YamlConfigSource(properties);
     }
 
     /**

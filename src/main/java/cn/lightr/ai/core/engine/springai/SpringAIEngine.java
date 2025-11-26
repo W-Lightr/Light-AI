@@ -7,7 +7,6 @@ import cn.lightr.ai.core.message.MessageRole;
 import cn.lightr.ai.core.message.StreamChunk;
 import cn.lightr.ai.core.message.TokenUsage;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -36,14 +35,12 @@ public class SpringAIEngine implements AIEngine {
 
     private final String name;
     private final ChatModel chatModel;
-    private final ChatClient chatClient;
     private final ChatOptionsBuilder chatOptionsBuilder;
     private volatile boolean initialized = false;
 
     public SpringAIEngine(String name, ChatModel chatModel) {
         this.name = name;
         this.chatModel = chatModel;
-        this.chatClient = ChatClient.builder(chatModel).build();
         this.chatOptionsBuilder = new ChatOptionsBuilder();
     }
 
@@ -70,8 +67,8 @@ public class SpringAIEngine implements AIEngine {
                 // 创建Prompt，传入运行时options
                 Prompt prompt = new Prompt(messages, runtimeOptions);
 
-                // 调用Spring AI
-                return Mono.fromCallable(() -> chatClient.prompt(prompt).call().chatResponse())
+                // 直接调用ChatModel
+                return Mono.fromCallable(() -> chatModel.call(prompt))
                     .map(response -> convertToChatMessage(response, request));
 
             } catch (Exception e) {
@@ -101,9 +98,9 @@ public class SpringAIEngine implements AIEngine {
                 AtomicInteger chunkIndex = new AtomicInteger(0);
                 AtomicInteger totalTokens = new AtomicInteger(0);
 
-                // 使用 chatResponse() 获取完整的 ChatResponse 流
+                // 直接调用ChatModel的stream方法
                 // 使用 concatMap 保证顺序，避免消息乱序
-                return chatClient.prompt(prompt).stream().chatResponse()
+                return chatModel.stream(prompt)
                     .concatMap(chatResponse -> {
                         // 从 ChatResponse 中提取信息
                         var result = chatResponse.getResult();

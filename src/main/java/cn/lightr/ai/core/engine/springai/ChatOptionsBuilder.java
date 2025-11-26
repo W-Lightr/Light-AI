@@ -6,6 +6,8 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.zhipuai.ZhiPuAiChatModel;
+import org.springframework.ai.zhipuai.ZhiPuAiChatOptions;
 
 /**
  * ChatOptions构建器
@@ -24,19 +26,18 @@ public class ChatOptionsBuilder {
      * @return 对应的ChatOptions实例
      */
     public ChatOptions buildChatOptions(ChatModel chatModel, EngineChatRequest request) {
-        // todo 此处需要适配不同的ChatModel类型
         if (chatModel == null) {
             return null;
         }
+
         // 根据ChatModel的实际类型创建对应的ChatOptions
         if (chatModel instanceof OpenAiChatModel) {
             return buildOpenAiChatOptions(request);
+        } else if (chatModel instanceof ZhiPuAiChatModel) {
+            return buildZhiPuAiChatOptions(request);
         }
 
         // 可以添加其他类型的支持
-        // if (chatModel instanceof ZhiPuAiChatModel) {
-        //     return buildZhiPuAiChatOptions(request);
-        // }
         // if (chatModel instanceof AnthropicChatModel) {
         //     return buildAnthropicChatOptions(request);
         // }
@@ -105,31 +106,56 @@ public class ChatOptionsBuilder {
 
     /**
      * 构建智谱AI ChatOptions
-     * 示例：如果项目中使用了智谱AI
      */
-    /*
     private ChatOptions buildZhiPuAiChatOptions(EngineChatRequest request) {
         ZhiPuAiChatOptions.Builder builder = ZhiPuAiChatOptions.builder();
 
-        if (request.getModel() != null) {
-            builder.withModel(request.getModel());
+        // 模型名称
+        if (request.getModel() != null && !request.getModel().isEmpty()) {
+            builder.model(request.getModel());
         }
 
+        // 温度参数
         if (request.getTemperature() != null) {
-            builder.withTemperature(request.getTemperature().floatValue());
+            builder.temperature(request.getTemperature().doubleValue());
         }
 
-        if (request.getMaxTokens() != null) {
-            builder.withMaxTokens(request.getMaxTokens());
+        // 最大Token数
+        if (request.getMaxTokens() != null && request.getMaxTokens() != 0) {
+            builder.maxTokens(request.getMaxTokens());
         }
 
+        // Top P
         if (request.getTopP() != null) {
-            builder.withTopP(request.getTopP().floatValue());
+            builder.topP(request.getTopP().doubleValue());
+        }
+
+        // 停止序列
+        if (request.getStop() != null && !request.getStop().isEmpty()) {
+            builder.stop(request.getStop());
+        }
+
+        // 用户ID
+        if (request.getUser() != null) {
+            builder.user(request.getUser());
+        }
+
+        // 额外参数
+        if (request.getExtraParams() != null && !request.getExtraParams().isEmpty()) {
+            // 智谱AI特有参数
+            if (request.getExtraParams().containsKey("requestId")) {
+                builder.requestId((String) request.getExtraParams().get("requestId"));
+            }
+            if (request.getExtraParams().containsKey("doSample")) {
+                Object doSample = request.getExtraParams().get("doSample");
+                if (doSample instanceof Boolean) {
+                    builder.doSample((Boolean) doSample);
+                }
+            }
         }
 
         return builder.build();
     }
-    */
 
     /**
      * 构建Anthropic ChatOptions

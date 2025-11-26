@@ -3,6 +3,9 @@ package cn.lightr.ai.autoconfigure;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * Light AI Starter 配置属性
  *
@@ -31,6 +34,12 @@ public class LightAiProperties {
      * 重试相关属性
      */
     private Retry retry = new Retry();
+
+    /**
+     * Provider配置映射（YAML配置源）
+     * 键为providerId，值为Provider配置
+     */
+    private Map<String, ProviderProperties> providers = new HashMap<>();
 
     /**
      * 配置类
@@ -120,5 +129,82 @@ public class LightAiProperties {
          * 是否禁用Spring AI的默认重试机制
          */
         private boolean disableSpringAiRetry = true;
+    }
+
+    /**
+     * Provider配置属性（用于YAML配置）
+     */
+    @Data
+    public static class ProviderProperties {
+
+        /**
+         * Provider类型 (openai, zhipuai, deepseek, moonshot等)
+         */
+        private String type;
+
+        /**
+         * Provider显示名称
+         */
+        private String name;
+
+        /**
+         * API基础URL
+         */
+        private String baseUrl;
+
+        /**
+         * 自定义completions路径
+         */
+        private String completionsPath;
+
+        /**
+         * API Key
+         */
+        private String apiKey;
+
+        /**
+         * 默认模型
+         */
+        private String model;
+
+        /**
+         * 是否启用
+         */
+        private Boolean enabled = true;
+
+        /**
+         * 自定义请求头
+         */
+        private Map<String, String> headers = new HashMap<>();
+
+        /**
+         * 额外配置参数（temperature, maxTokens等）
+         */
+        private Map<String, Object> extraArg = new HashMap<>();
+
+        /**
+         * 模型额外配置参数
+         */
+        private Map<String, Object> extraBody = new HashMap<>();
+
+        /**
+         * 超时时间(毫秒)
+         */
+        private Integer timeout = 60000;
+
+        /**
+         * 最大重试次数
+         */
+        private Integer maxRetries = 3;
+
+        /**
+         * 是否支持流式响应
+         */
+        private Boolean stream = true;
+
+        /**
+         * 引擎类型 (spring-ai, custom)
+         */
+        private String engineType = "spring-ai";
     }
 }
