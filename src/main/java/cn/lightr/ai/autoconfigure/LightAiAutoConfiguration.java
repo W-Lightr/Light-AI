@@ -252,18 +252,27 @@ public class LightAiAutoConfiguration {
             @org.springframework.beans.factory.annotation.Autowired(required = false)
             UnifiedLoggingMiddleware loggingMiddleware,
             @org.springframework.beans.factory.annotation.Autowired(required = false)
+            RetryMiddleware<ChatMessage> retryMiddleware,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
             RequestLoggerMiddleware requestLoggerMiddleware) {
         log.debug("Initializing StreamMiddlewareManager");
         StreamMiddlewareManager manager = new StreamMiddlewareManager();
 
-        // 1. 先注册 RequestLoggerMiddleware（如果存在）
+        // 1. 先注册 RetryMiddleware（如果存在）
+        // 重试中间件应该在最外层，这样才能对整个流式调用进行重试
+        if (retryMiddleware != null) {
+            manager.use(retryMiddleware);
+            log.debug("Registered RetryMiddleware for stream");
+        }
+
+        // 2. 再注册 RequestLoggerMiddleware（如果存在）
         // 请求日志中间件记录完整的流式请求数据
         if (requestLoggerMiddleware != null) {
             manager.use(requestLoggerMiddleware);
             log.debug("Registered RequestLoggerMiddleware for stream");
         }
 
-        // 2. 再注册 UnifiedLoggingMiddleware（如果存在）
+        // 3. 最后注册 UnifiedLoggingMiddleware（如果存在）
         // 统一日志中间件记录基础日志信息
         if (loggingMiddleware != null) {
             manager.use(loggingMiddleware);
