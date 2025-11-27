@@ -134,6 +134,11 @@ public class UnifiedLoggingMiddleware implements Middleware<ChatMessage>, Stream
             });
     }
 
+    @Override
+    public int getPriority() {
+        return MiddlewarePriority.UNIFIED_LOGGING;
+    }
+
     /**
      * 获取模型名称
      */

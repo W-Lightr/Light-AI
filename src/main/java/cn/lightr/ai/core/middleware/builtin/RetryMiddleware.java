@@ -1,11 +1,7 @@
 package cn.lightr.ai.core.middleware.builtin;
 
 import cn.lightr.ai.core.message.StreamChunk;
-import cn.lightr.ai.core.middleware.Middleware;
-import cn.lightr.ai.core.middleware.MiddlewareChain;
-import cn.lightr.ai.core.middleware.MiddlewareContext;
-import cn.lightr.ai.core.middleware.StreamMiddleware;
-import cn.lightr.ai.core.middleware.StreamMiddlewareChain;
+import cn.lightr.ai.core.middleware.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.retry.TransientAiException;
 import reactor.core.publisher.Flux;
@@ -72,6 +68,11 @@ public class RetryMiddleware<T> implements Middleware<T>, StreamMiddleware {
                     log.error("流式调用重试失败 - Provider: {}, 错误: {}",
                         context.getProviderConfig().getId(),
                         error.getMessage()));
+    }
+
+    @Override
+    public int getPriority() {
+        return MiddlewarePriority.RETRY;
     }
 
     /**

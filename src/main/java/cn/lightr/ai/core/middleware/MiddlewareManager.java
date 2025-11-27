@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 
@@ -20,18 +21,47 @@ public class MiddlewareManager<T> {
     private final List<Middleware<T>> middlewares = new ArrayList<>();
 
     /**
+     * 是否已排序
+     */
+    private boolean sorted = false;
+
+    /**
      * 添加中间件
      */
     public void use(Middleware<T> middleware) {
         middlewares.add(middleware);
-        log.debug("添加中间件: {}", middleware.getClass().getSimpleName());
+        sorted = false; // 添加新中间件后需要重新排序
+        log.debug("添加中间件: {} (优先级: {})",
+                middleware.getClass().getSimpleName(),
+                middleware.getPriority());
     }
 
     /**
      * 执行中间件链
      */
     public Mono<T> execute(MiddlewareContext context, Function<MiddlewareContext, Mono<T>> finalHandler) {
+        ensureSorted();
         return buildChain(0, context, finalHandler);
+    }
+
+    /**
+     * 确保中间件按优先级排序
+     */
+    private void ensureSorted() {
+        if (!sorted && !middlewares.isEmpty()) {
+            middlewares.sort(Comparator.comparingInt(Middleware::getPriority));
+            sorted = true;
+
+            if (log.isDebugEnabled()) {
+                for (int i = 0; i < middlewares.size(); i++) {
+                    Middleware<T> m = middlewares.get(i);
+                    log.debug("  {}. {} (优先级: {})",
+                            i + 1,
+                            m.getClass().getSimpleName(),
+                            m.getPriority());
+                }
+            }
+        }
     }
 
     /**
@@ -54,6 +84,7 @@ public class MiddlewareManager<T> {
      */
     public void clear() {
         middlewares.clear();
+        sorted = false;
         log.debug("清空所有中间件");
     }
 

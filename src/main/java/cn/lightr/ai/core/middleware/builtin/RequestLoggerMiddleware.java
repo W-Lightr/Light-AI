@@ -200,6 +200,11 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
             });
     }
 
+    @Override
+    public int getPriority() {
+        return MiddlewarePriority.REQUEST_LOGGER;
+    }
+
     /**
      * 构建额外参数
      */
