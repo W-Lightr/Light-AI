@@ -36,6 +36,11 @@ public class LightAiProperties {
     private Retry retry = new Retry();
 
     /**
+     * 请求日志记录器配置
+     */
+    private RequestLogger requestLogger = new RequestLogger();
+
+    /**
      * Provider配置映射（YAML配置源）
      * 键为providerId，值为Provider配置
      */
@@ -129,6 +134,19 @@ public class LightAiProperties {
          * 是否禁用Spring AI的默认重试机制
          */
         private boolean disableSpringAiRetry = true;
+    }
+
+    /**
+     * 请求日志记录器配置类
+     */
+    @Data
+    public static class RequestLogger {
+
+        /**
+         * 是否启用请求日志记录器
+         * 用户需要实现 AIRequestLogger 或 AIRequestLogger.Simple 接口
+         */
+        private boolean enabled = false;
     }
 
     /**

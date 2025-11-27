@@ -36,9 +36,9 @@ public class DynamicProviderManager implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        log.info("开始初始化Providers...");
+        log.debug("开始初始化Providers...");
         loadAndInitialize();
-        log.info("Providers初始化完成，共 {} 个", providerRegistry.count());
+        log.debug("Providers初始化完成，共 {} 个", providerRegistry.count());
     }
 
     /**
@@ -55,7 +55,7 @@ public class DynamicProviderManager implements ApplicationRunner {
      * </pre>
      */
     public synchronized void refresh() {
-        log.info("开始刷新Providers配置...");
+        log.debug("开始刷新Providers配置...");
 
         try {
             // 记录旧配置
@@ -68,7 +68,7 @@ public class DynamicProviderManager implements ApplicationRunner {
             // 对比并更新
             updateProviders(oldConfigs, newConfigs);
 
-            log.info("Providers刷新完成，当前共 {} 个", providerRegistry.count());
+            log.debug("Providers刷新完成，当前共 {} 个", providerRegistry.count());
         } catch (Exception e) {
             log.error("刷新Providers失败", e);
             throw new RuntimeException("Failed to refresh providers", e);
@@ -81,7 +81,7 @@ public class DynamicProviderManager implements ApplicationRunner {
      * @param providerId Provider ID
      */
     public void refreshProvider(String providerId) {
-        log.info("刷新Provider: {}", providerId);
+        log.debug("刷新Provider: {}", providerId);
 
         try {
             // 从配置源查找配置
@@ -172,7 +172,7 @@ public class DynamicProviderManager implements ApplicationRunner {
         // 1. 处理删除的Provider
         for (String oldId : oldConfigs.keySet()) {
             if (!newConfigs.containsKey(oldId)) {
-                log.info("移除Provider: {}", oldId);
+                log.debug("移除Provider: {}", oldId);
                 providerFactory.removeProvider(oldId);
             }
         }
@@ -185,11 +185,11 @@ public class DynamicProviderManager implements ApplicationRunner {
 
             if (oldConfig == null) {
                 // 新增
-                log.info("新增Provider: {}", id);
+                log.debug("新增Provider: {}", id);
                 providerFactory.initializeProvider(newConfig);
             } else if (!configEquals(oldConfig, newConfig)) {
                 // 修改
-                log.info("更新Provider: {}", id);
+                log.debug("更新Provider: {}", id);
                 providerFactory.reloadProvider(newConfig);
             } else {
                 // 未变化，跳过

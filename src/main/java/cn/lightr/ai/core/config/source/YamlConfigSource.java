@@ -24,7 +24,7 @@ public class YamlConfigSource implements ProviderConfigSource {
 
     public YamlConfigSource(LightAiProperties properties) {
         this.properties = properties;
-        log.info("YAML配置源初始化");
+        log.debug("YAML配置源初始化");
     }
 
     @Override
@@ -50,7 +50,7 @@ public class YamlConfigSource implements ProviderConfigSource {
                 log.debug("从YAML加载Provider配置: id={}, type={}", providerId, props.getType());
             }
 
-            log.info("成功从YAML加载 {} 个Provider配置", configs.size());
+            log.debug("成功从YAML加载 {} 个Provider配置", configs.size());
             return configs;
 
         } catch (Exception e) {

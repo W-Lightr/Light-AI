@@ -30,7 +30,7 @@ public class ToolExecutor {
         String name = definition.getFunction().getName();
         definitions.put(name, definition);
         tools.put(name, executor);
-        log.info("注册工具: {}", name);
+        log.debug("注册工具: {}", name);
     }
 
     /**
@@ -80,6 +80,6 @@ public class ToolExecutor {
     public void unregisterTool(String name) {
         tools.remove(name);
         definitions.remove(name);
-        log.info("注销工具: {}", name);
+        log.debug("注销工具: {}", name);
     }
 }

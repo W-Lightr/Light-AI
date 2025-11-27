@@ -62,7 +62,7 @@ public class CustomAIEngine implements AIEngine {
             }
 
             try {
-                log.info("Custom engine processing request: {}", request.getMessages().size());
+                log.debug("Custom engine processing request: {}", request.getMessages().size());
 
                 // 这里实现你自己的逻辑:
                 // 1. 构建请求体 (JSON)
@@ -103,7 +103,7 @@ public class CustomAIEngine implements AIEngine {
             }
 
             try {
-                log.info("Custom engine processing stream request");
+                log.debug("Custom engine processing stream request");
 
                 // 这里实现流式响应:
                 // 1. 构建请求体 (stream=true)
@@ -127,7 +127,7 @@ public class CustomAIEngine implements AIEngine {
     @Override
     public void initialize() {
         if (!initialized) {
-            log.info("Initializing Custom AI Engine: {}", name);
+            log.debug("Initializing Custom AI Engine: {}", name);
 
             // 这里可以做初始化工作:
             // - 验证API Key
@@ -135,14 +135,14 @@ public class CustomAIEngine implements AIEngine {
             // - 预热模型
 
             initialized = true;
-            log.info("Custom AI Engine initialized successfully");
+            log.debug("Custom AI Engine initialized successfully");
         }
     }
 
     @Override
     public void shutdown() {
         if (initialized) {
-            log.info("Shutting down Custom AI Engine: {}", name);
+            log.debug("Shutting down Custom AI Engine: {}", name);
 
             // 清理资源:
             // - 关闭连接

@@ -24,7 +24,7 @@ public class MiddlewareManager<T> {
      */
     public void use(Middleware<T> middleware) {
         middlewares.add(middleware);
-        log.info("添加中间件: {}", middleware.getClass().getSimpleName());
+        log.debug("添加中间件: {}", middleware.getClass().getSimpleName());
     }
 
     /**
@@ -54,7 +54,7 @@ public class MiddlewareManager<T> {
      */
     public void clear() {
         middlewares.clear();
-        log.info("清空所有中间件");
+        log.debug("清空所有中间件");
     }
 
     /**

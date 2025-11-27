@@ -32,7 +32,7 @@ public class McpService {
     public Mono<Void> registerServer(McpServer server) {
         return Mono.fromRunnable(() -> {
             servers.put(server.getId(), server);
-            log.info("注册 MCP 服务器: {}", server.getName());
+            log.debug("注册 MCP 服务器: {}", server.getName());
         });
     }
 
@@ -64,7 +64,7 @@ public class McpService {
         return mcpClient.listTools(serverId)
                 .doOnSuccess(tools -> {
                     serverTools.put(serverId, tools);
-                    log.info("刷新服务器工具: {} - {} 个工具", serverId, tools.size());
+                    log.debug("刷新服务器工具: {} - {} 个工具", serverId, tools.size());
                 })
                 .then();
     }

@@ -35,7 +35,7 @@ public class McpClient {
                 } else if ("sse".equals(server.getType())) {
                     startSseServer(server);
                 }
-                log.info("MCP 服务器启动成功: {}", server.getName());
+                log.debug("MCP 服务器启动成功: {}", server.getName());
             } catch (Exception e) {
                 log.error("启动 MCP 服务器失败: {}", server.getName(), e);
                 throw new RuntimeException("Failed to start MCP server", e);
@@ -82,7 +82,7 @@ public class McpClient {
      */
     private void startSseServer(McpServer server) {
         // SSE 服务器通常是远程服务,不需要启动进程
-        log.info("连接到 SSE 服务器: {}", server.getUrl());
+        log.debug("连接到 SSE 服务器: {}", server.getUrl());
     }
 
     /**
@@ -109,7 +109,7 @@ public class McpClient {
                 log.error("关闭 MCP 服务器流失败", e);
             }
 
-            log.info("MCP 服务器已停止: {}", serverId);
+            log.debug("MCP 服务器已停止: {}", serverId);
         });
     }
 

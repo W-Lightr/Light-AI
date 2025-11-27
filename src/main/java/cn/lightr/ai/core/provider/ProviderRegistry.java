@@ -55,7 +55,7 @@ public class ProviderRegistry {
             }
         }
 
-        log.info("注册 Provider 配置: {} (type: {})", providerId, config.getType());
+        log.debug("注册 Provider 配置: {} (type: {})", providerId, config.getType());
     }
 
     /**
@@ -128,7 +128,7 @@ public class ProviderRegistry {
                 config.getAliases().forEach(aliases::remove);
             }
 
-            log.info("移除 Provider 配置: {}", providerId);
+            log.debug("移除 Provider 配置: {}", providerId);
         }
     }
 
@@ -190,7 +190,7 @@ public class ProviderRegistry {
     public void clear() {
         providers.clear();
         aliases.clear();
-        log.info("清空所有 Provider 配置");
+        log.debug("清空所有 Provider 配置");
     }
 
     /**
@@ -221,6 +221,6 @@ public class ProviderRegistry {
         // 注册新配置
         register(providerId, config);
 
-        log.info("更新 Provider 配置: {}", providerId);
+        log.debug("更新 Provider 配置: {}", providerId);
     }
 }

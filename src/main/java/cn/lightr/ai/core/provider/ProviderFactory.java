@@ -36,7 +36,7 @@ public class ProviderFactory {
      */
     public void initializeProvider(ProviderConfig config) {
         try {
-            log.info("初始化Provider: id={}, type={}, model={}",
+            log.debug("初始化Provider: id={}, type={}, model={}",
                 config.getId(), config.getType(), config.getModel());
 
             // 1. 创建AI引擎
@@ -51,7 +51,7 @@ public class ProviderFactory {
             // 4. 注册配置到ProviderRegistry
             providerRegistry.register(config.getId(), config);
 
-            log.info("Provider初始化成功: id={}, engineType={}",
+            log.debug("Provider初始化成功: id={}, engineType={}",
                 config.getId(), engine.getType());
 
         } catch (Exception e) {
@@ -80,7 +80,7 @@ public class ProviderFactory {
             }
         }
 
-        log.info("Providers初始化完成: 成功={}, 失败={}", successCount, failCount);
+        log.debug("Providers初始化完成: 成功={}, 失败={}", successCount, failCount);
     }
 
     /**
@@ -94,7 +94,7 @@ public class ProviderFactory {
             engineRegistry.get(providerId).ifPresent(engine -> {
                 try {
                     engine.shutdown();
-                    log.info("引擎已关闭: {}", providerId);
+                    log.debug("引擎已关闭: {}", providerId);
                 } catch (Exception e) {
                     log.error("关闭引擎失败: {}", providerId, e);
                 }
@@ -104,7 +104,7 @@ public class ProviderFactory {
             engineRegistry.unregister(providerId);
             providerRegistry.remove(providerId);
 
-            log.info("Provider已移除: {}", providerId);
+            log.debug("Provider已移除: {}", providerId);
 
         } catch (Exception e) {
             log.error("移除Provider失败: {}", providerId, e);
@@ -119,7 +119,7 @@ public class ProviderFactory {
      * @param config 新的配置
      */
     public void reloadProvider(ProviderConfig config) {
-        log.info("重新加载Provider: {}", config.getId());
+        log.debug("重新加载Provider: {}", config.getId());
 
         // 先移除旧的
         if (providerRegistry.get(config.getId()).isPresent()) {

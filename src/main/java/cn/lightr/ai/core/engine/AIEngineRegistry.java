@@ -34,7 +34,7 @@ public class AIEngineRegistry {
 
         // 注册
         engines.put(id, engine);
-        log.info("注册AI引擎: {} (type: {}, name: {})", id, engine.getType(), engine.getName());
+        log.debug("注册AI引擎: {} (type: {}, name: {})", id, engine.getType(), engine.getName());
     }
 
     /**
@@ -58,7 +58,7 @@ public class AIEngineRegistry {
         AIEngine engine = engines.remove(id);
         if (engine != null) {
             engine.shutdown();
-            log.info("注销AI引擎: {}", id);
+            log.debug("注销AI引擎: {}", id);
         }
     }
 
@@ -75,7 +75,7 @@ public class AIEngineRegistry {
     public void clear() {
         engines.values().forEach(AIEngine::shutdown);
         engines.clear();
-        log.info("清空所有AI引擎");
+        log.debug("清空所有AI引擎");
     }
 
     /**

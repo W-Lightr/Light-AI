@@ -192,7 +192,7 @@ public class SpringAIEngine implements AIEngine {
     @Override
     public void initialize() {
         if (!initialized) {
-            log.info("Initializing Spring AI Engine: {}", name);
+            log.debug("Initializing Spring AI Engine: {}", name);
             initialized = true;
         }
     }
@@ -200,7 +200,7 @@ public class SpringAIEngine implements AIEngine {
     @Override
     public void shutdown() {
         if (initialized) {
-            log.info("Shutting down Spring AI Engine: {}", name);
+            log.debug("Shutting down Spring AI Engine: {}", name);
             initialized = false;
         }
     }

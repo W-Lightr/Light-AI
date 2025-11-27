@@ -7,8 +7,10 @@ import cn.lightr.ai.core.config.source.YamlConfigSource;
 import cn.lightr.ai.core.engine.AIEngineFactory;
 import cn.lightr.ai.core.engine.AIEngineRegistry;
 import cn.lightr.ai.core.message.ChatMessage;
+import cn.lightr.ai.core.logger.AIRequestLogger;
 import cn.lightr.ai.core.middleware.MiddlewareManager;
 import cn.lightr.ai.core.middleware.StreamMiddlewareManager;
+import cn.lightr.ai.core.middleware.builtin.RequestLoggerMiddleware;
 import cn.lightr.ai.core.middleware.builtin.RetryMiddleware;
 import cn.lightr.ai.core.middleware.builtin.UnifiedLoggingMiddleware;
 import cn.lightr.ai.core.provider.DynamicProviderManager;
@@ -35,6 +37,7 @@ import java.util.List;
 @Slf4j
 @AutoConfiguration
 @ConditionalOnClass(LightAIClient.class)
+@ConditionalOnProperty(name = "lightr.ai.enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(LightAiProperties.class)
 public class LightAiAutoConfiguration {
 
@@ -44,7 +47,7 @@ public class LightAiAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public ProviderRegistry providerRegistry() {
-        log.info("Initializing ProviderRegistry");
+        log.debug("Initializing ProviderRegistry");
         return new ProviderRegistry();
     }
 
@@ -54,7 +57,7 @@ public class LightAiAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public AIEngineRegistry aiEngineRegistry() {
-        log.info("Initializing AIEngineRegistry");
+        log.debug("Initializing AIEngineRegistry");
         return new AIEngineRegistry();
     }
 
@@ -76,7 +79,7 @@ public class LightAiAutoConfiguration {
     public ProviderFactory providerFactory(AIEngineFactory aiEngineFactory,
                                           AIEngineRegistry aiEngineRegistry,
                                           ProviderRegistry providerRegistry) {
-        log.info("Initializing ProviderFactory");
+        log.debug("Initializing ProviderFactory");
         return new ProviderFactory(aiEngineFactory, aiEngineRegistry, providerRegistry);
     }
 
@@ -88,7 +91,7 @@ public class LightAiAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "yamlConfigSource")
     public YamlConfigSource yamlConfigSource(LightAiProperties properties) {
-        log.info("Initializing YamlConfigSource");
+        log.debug("Initializing YamlConfigSource");
         return new YamlConfigSource(properties);
     }
 
@@ -102,7 +105,7 @@ public class LightAiAutoConfiguration {
     public JsonConfigSource jsonConfigSource(ObjectMapper objectMapper,
                                             ResourceLoader resourceLoader,
                                             LightAiProperties properties) {
-        log.info("Initializing JsonConfigSource with file: {}", properties.getConfig().getFile());
+        log.debug("Initializing JsonConfigSource with file: {}", properties.getConfig().getFile());
         return new JsonConfigSource(objectMapper, resourceLoader, properties.getConfig().getFile());
     }
 
@@ -114,13 +117,13 @@ public class LightAiAutoConfiguration {
     public DynamicProviderManager dynamicProviderManager(List<ProviderConfigSource> configSources,
                                                          ProviderFactory providerFactory,
                                                          ProviderRegistry providerRegistry) {
-        log.info("Initializing DynamicProviderManager with {} config sources", configSources.size());
+        log.debug("Initializing DynamicProviderManager with {} config sources", configSources.size());
         DynamicProviderManager manager = new DynamicProviderManager(configSources, providerFactory, providerRegistry);
 
         // 自动初始化所有Provider
         try {
             manager.refresh();
-            log.info("Successfully initialized all providers");
+            log.debug("Successfully initialized all providers");
         } catch (Exception e) {
             log.error("Failed to initialize providers", e);
         }
@@ -133,9 +136,9 @@ public class LightAiAutoConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnProperty(name = "lightr.ai.logging.enabled", havingValue = "true", matchIfMissing = true)
+    @ConditionalOnProperty(name = "lightr.ai.logging.enabled", havingValue = "true", matchIfMissing = false)
     public UnifiedLoggingMiddleware unifiedLoggingMiddleware(LightAiProperties properties) {
-        log.info("Initializing UnifiedLoggingMiddleware");
+        log.debug("Initializing UnifiedLoggingMiddleware");
         LightAiProperties.Logging loggingConfig = properties.getLogging();
         return new UnifiedLoggingMiddleware(
                 loggingConfig.isLogRequestDetails(),
@@ -145,13 +148,47 @@ public class LightAiAutoConfiguration {
     }
 
     /**
+     * 配置 RequestLoggerMiddleware
+     * 支持两种方式：
+     * 1. 用户实现 AIRequestLogger 接口（完整版，需要实现两个方法）
+     * 2. 用户实现 AIRequestLogger.Simple 接口（简化版，只需实现一个方法）
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "requestLoggerMiddleware")
+    @ConditionalOnProperty(name = "lightr.ai.request-logger.enabled", havingValue = "true", matchIfMissing = false)
+    public RequestLoggerMiddleware requestLoggerMiddleware(
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            AIRequestLogger aiRequestLogger,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            AIRequestLogger.Simple simpleLogger) {
+
+        // 优先使用完整版接口
+        if (aiRequestLogger != null) {
+            log.debug("Initializing RequestLoggerMiddleware with AIRequestLogger: {}",
+                    aiRequestLogger.getClass().getSimpleName());
+            return new RequestLoggerMiddleware(aiRequestLogger);
+        }
+
+        // 如果没有完整版，使用简化版
+        if (simpleLogger != null) {
+            log.debug("Initializing RequestLoggerMiddleware with AIRequestLogger.Simple: {}",
+                    simpleLogger.getClass().getSimpleName());
+            return new RequestLoggerMiddleware(simpleLogger);
+        }
+
+        // 如果都没有提供，记录警告
+        log.error("Neither AIRequestLogger nor AIRequestLogger.Simple is provided, RequestLoggerMiddleware will not be registered");
+        return null;
+    }
+
+    /**
      * 配置 RetryMiddleware
      */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnProperty(name = "lightr.ai.retry.enabled", havingValue = "true", matchIfMissing = true)
     public RetryMiddleware<ChatMessage> retryMiddleware(LightAiProperties properties) {
-        log.info("Initializing RetryMiddleware");
+        log.debug("Initializing RetryMiddleware");
         LightAiProperties.Retry retryConfig = properties.getRetry();
 
         RetryMiddleware<ChatMessage> middleware = new RetryMiddleware<>(
@@ -161,7 +198,7 @@ public class LightAiAutoConfiguration {
         );
 
         if (retryConfig.isDisableSpringAiRetry()) {
-            log.debug("Spring AI默认重试机制已禁用，使用Light AI的RetryMiddleware");
+            log.debug("Use Light AI的RetryMiddleware");
         }
 
         return middleware;
@@ -176,22 +213,31 @@ public class LightAiAutoConfiguration {
             @org.springframework.beans.factory.annotation.Autowired(required = false)
             UnifiedLoggingMiddleware loggingMiddleware,
             @org.springframework.beans.factory.annotation.Autowired(required = false)
-            RetryMiddleware<ChatMessage> retryMiddleware) {
-        log.info("Initializing MiddlewareManager");
+            RetryMiddleware<ChatMessage> retryMiddleware,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            RequestLoggerMiddleware requestLoggerMiddleware) {
+        log.debug("Initializing MiddlewareManager");
         MiddlewareManager<ChatMessage> manager = new MiddlewareManager<>();
 
         // 1. 先注册 RetryMiddleware（如果存在）
         // 重试中间件应该在最外层，这样才能对整个调用链进行重试
         if (retryMiddleware != null) {
             manager.use(retryMiddleware);
-            log.info("Registered RetryMiddleware");
+            log.debug("Registered RetryMiddleware");
         }
 
-        // 2. 再注册 UnifiedLoggingMiddleware（如果存在）
-        // 日志中间件在重试内部，可以记录每次重试的详细信息
+        // 2. 再注册 RequestLoggerMiddleware（如果存在）
+        // 请求日志中间件应该在重试内部，可以记录每次请求的完整数据
+        if (requestLoggerMiddleware != null) {
+            manager.use(requestLoggerMiddleware);
+            log.debug("Registered RequestLoggerMiddleware for chat");
+        }
+
+        // 3. 最后注册 UnifiedLoggingMiddleware（如果存在）
+        // 统一日志中间件在最内层，记录基础日志信息
         if (loggingMiddleware != null) {
             manager.use(loggingMiddleware);
-            log.info("Registered UnifiedLoggingMiddleware for chat");
+            log.debug("Registered UnifiedLoggingMiddleware for chat");
         }
 
         return manager;
@@ -204,14 +250,24 @@ public class LightAiAutoConfiguration {
     @ConditionalOnMissingBean
     public StreamMiddlewareManager streamMiddlewareManager(
             @org.springframework.beans.factory.annotation.Autowired(required = false)
-            UnifiedLoggingMiddleware loggingMiddleware) {
-        log.info("Initializing StreamMiddlewareManager");
+            UnifiedLoggingMiddleware loggingMiddleware,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            RequestLoggerMiddleware requestLoggerMiddleware) {
+        log.debug("Initializing StreamMiddlewareManager");
         StreamMiddlewareManager manager = new StreamMiddlewareManager();
 
-        // 注册统一日志中间件（如果存在）
+        // 1. 先注册 RequestLoggerMiddleware（如果存在）
+        // 请求日志中间件记录完整的流式请求数据
+        if (requestLoggerMiddleware != null) {
+            manager.use(requestLoggerMiddleware);
+            log.debug("Registered RequestLoggerMiddleware for stream");
+        }
+
+        // 2. 再注册 UnifiedLoggingMiddleware（如果存在）
+        // 统一日志中间件记录基础日志信息
         if (loggingMiddleware != null) {
             manager.use(loggingMiddleware);
-            log.info("Registered UnifiedLoggingMiddleware for stream");
+            log.debug("Registered UnifiedLoggingMiddleware for stream");
         }
 
         return manager;

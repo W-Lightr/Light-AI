@@ -28,7 +28,7 @@ public class JsonConfigSource implements ProviderConfigSource {
         this.resourceLoader = resourceLoader;
         this.configPath = configPath;
 
-        log.info("JSON配置源初始化，配置文件: {}", configPath);
+        log.debug("JSON配置源初始化，配置文件: {}", configPath);
     }
 
     @Override

@@ -32,7 +32,7 @@ public class AIEngineFactory {
         if (config == null) {
             throw new IllegalArgumentException("ProviderConfig cannot be null");
         }
-        log.info("创建AI引擎: type={}, provider={}", config.getEngineType(), config.getType());
+        log.debug("创建AI引擎: type={}, provider={}", config.getEngineType(), config.getType());
         switch (config.getEngineType()) {
             case "spring-ai":
                 return createSpringAIEngine(config);

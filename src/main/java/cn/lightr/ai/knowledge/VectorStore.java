@@ -29,7 +29,7 @@ public class VectorStore {
     public Mono<Void> createKnowledgeBase(String knowledgeBaseId) {
         return Mono.fromRunnable(() -> {
             knowledgeBases.putIfAbsent(knowledgeBaseId, new ConcurrentHashMap<>());
-            log.info("创建知识库: {}", knowledgeBaseId);
+            log.debug("创建知识库: {}", knowledgeBaseId);
         });
     }
 

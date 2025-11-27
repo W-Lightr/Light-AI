@@ -61,7 +61,7 @@ public class StreamMiddlewareManager {
      */
     public void clear() {
         middlewares.clear();
-        log.info("clearAllStreamingMiddleware");
+        log.debug("clearAllStreamingMiddleware");
     }
 
     /**
