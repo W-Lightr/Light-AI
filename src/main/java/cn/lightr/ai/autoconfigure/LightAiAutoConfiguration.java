@@ -227,7 +227,7 @@ public class LightAiAutoConfiguration {
                                       AIEngineRegistry aiEngineRegistry,
                                       MiddlewareManager<ChatMessage> middlewareManager,
                                       StreamMiddlewareManager streamMiddlewareManager) {
-        log.info("Initializing LightAIClient");
+        log.debug("Initializing LightAIClient");
         return new LightAIClient(providerRegistry, aiEngineRegistry, middlewareManager, streamMiddlewareManager);
     }
 }

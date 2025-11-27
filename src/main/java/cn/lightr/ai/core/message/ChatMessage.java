@@ -301,7 +301,7 @@ public class ChatMessage {
                 .object("chat.completion")
                 .created(System.currentTimeMillis() / 1000)
                 .model(model)
-                .content(content)
+                // .content(content)
                 .choices(List.of(choice))
                 .usage(usage)
                 .build();

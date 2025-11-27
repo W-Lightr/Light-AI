@@ -244,7 +244,8 @@ public class SpringAIEngine implements AIEngine {
         log.debug("Spring AI response: {}", response);
 
         // 生成唯一ID
-        String messageId = "chatcmpl-" + UUID.randomUUID().toString().substring(0, 8);
+        // String messageId = "chatcmpl-" + UUID.randomUUID().toString().substring(0, 8);
+        String messageId = response.getMetadata().getId();
         String modelName = response.getMetadata().getModel();
 
         // 提取内容和推理
