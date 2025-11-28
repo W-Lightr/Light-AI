@@ -36,9 +36,8 @@ public class DynamicProviderManager implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        log.debug("开始初始化Providers...");
         loadAndInitialize();
-        log.debug("Providers初始化完成，共 {} 个", providerRegistry.count());
+        log.debug("ProvidersInitializationComplete，Total {} ", providerRegistry.count());
     }
 
     /**
@@ -55,8 +54,6 @@ public class DynamicProviderManager implements ApplicationRunner {
      * </pre>
      */
     public synchronized void refresh() {
-        log.debug("开始刷新Providers配置...");
-
         try {
             // 记录旧配置
             Map<String, ProviderConfig> oldConfigs = providerRegistry.getAll().stream()
@@ -68,9 +65,9 @@ public class DynamicProviderManager implements ApplicationRunner {
             // 对比并更新
             updateProviders(oldConfigs, newConfigs);
 
-            log.debug("Providers刷新完成，当前共 {} 个", providerRegistry.count());
+            log.debug("ProvidersRefreshComplete，CurrentTotal {} ", providerRegistry.count());
         } catch (Exception e) {
-            log.error("刷新Providers失败", e);
+            log.error("FailedToRefreshProviders", e);
             throw new RuntimeException("Failed to refresh providers", e);
         }
     }
@@ -81,22 +78,22 @@ public class DynamicProviderManager implements ApplicationRunner {
      * @param providerId Provider ID
      */
     public void refreshProvider(String providerId) {
-        log.debug("刷新Provider: {}", providerId);
+        log.debug("RefreshProvider: {}", providerId);
 
         try {
             // 从配置源查找配置
             ProviderConfig config = findConfig(providerId);
             if (config == null) {
-                log.warn("未找到Provider配置: {}", providerId);
+                log.warn("ProviderConfigurationNotFound: {}", providerId);
                 providerFactory.removeProvider(providerId);
                 return;
             }
 
             // 重新加载
             providerFactory.reloadProvider(config);
-            log.info("Provider刷新成功: {}", providerId);
+            log.info("ProviderRefreshSucceeded: {}", providerId);
         } catch (Exception e) {
-            log.error("刷新Provider失败: {}", providerId, e);
+            log.error("FailedToRefreshProvider: {}", providerId, e);
             throw new RuntimeException("Failed to refresh provider: " + providerId, e);
         }
     }
@@ -111,7 +108,7 @@ public class DynamicProviderManager implements ApplicationRunner {
             try {
                 providerFactory.initializeProvider(config);
             } catch (Exception e) {
-                log.error("初始化Provider失败: {}", config.getId(), e);
+                log.error("InitializationProviderFailed: {}", config.getId(), e);
             }
         }
     }
@@ -125,7 +122,7 @@ public class DynamicProviderManager implements ApplicationRunner {
         for (ProviderConfigSource source : configSources) {
             try {
                 List<ProviderConfig> configs = source.loadConfigs();
-                log.info("从 {} 加载了 {} 个配置", source.getSourceName(), configs.size());
+                log.debug("From {} Loaded {} Configuration", source.getSourceName(), configs.size());
 
                 // 后加载的配置会覆盖先加载的（按优先级）
                 for (ProviderConfig config : configs) {
@@ -134,7 +131,7 @@ public class DynamicProviderManager implements ApplicationRunner {
                     }
                 }
             } catch (Exception e) {
-                log.error("从配置源加载失败: {}", source.getSourceName(), e);
+                log.debug("FailedToLoadFromConfigurationSource: {}", source.getSourceName(), e);
             }
         }
 
@@ -155,7 +152,7 @@ public class DynamicProviderManager implements ApplicationRunner {
                     return found.get();
                 }
             } catch (Exception e) {
-                log.error("从配置源查找配置失败: {}", source.getSourceName(), e);
+                log.error("Failed to find configuration from configuration source: {}", source.getSourceName(), e);
             }
         }
         return null;

@@ -36,7 +36,7 @@ public class ProviderFactory {
      */
     public void initializeProvider(ProviderConfig config) {
         try {
-            log.debug("初始化Provider: id={}, type={}, model={}",
+            log.debug("InitializationProvider: id={}, type={}, model={}",
                 config.getId(), config.getType(), config.getModel());
 
             // 1. 创建AI引擎
@@ -51,11 +51,11 @@ public class ProviderFactory {
             // 4. 注册配置到ProviderRegistry
             providerRegistry.register(config.getId(), config);
 
-            log.debug("Provider初始化成功: id={}, engineType={}",
+            log.debug("ProviderInitializationSuccessful: id={}, engineType={}",
                 config.getId(), engine.getType());
 
         } catch (Exception e) {
-            log.error("初始化Provider失败: id={}, error={}",
+            log.error("InitializationProviderFailed: id={}, error={}",
                 config.getId(), e.getMessage(), e);
             throw new RuntimeException("Failed to initialize provider: " + config.getId(), e);
         }
@@ -76,11 +76,11 @@ public class ProviderFactory {
                 successCount++;
             } catch (Exception e) {
                 failCount++;
-                log.error("跳过失败的Provider: {}", config.getId());
+                log.error("SkipFailedProvider: {}", config.getId());
             }
         }
 
-        log.debug("Providers初始化完成: 成功={}, 失败={}", successCount, failCount);
+        log.debug("ProvidersInitializationComplete: Success={}, Failed={}", successCount, failCount);
     }
 
     /**

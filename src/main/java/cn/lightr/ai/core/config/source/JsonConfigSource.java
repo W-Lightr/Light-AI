@@ -28,7 +28,7 @@ public class JsonConfigSource implements ProviderConfigSource {
         this.resourceLoader = resourceLoader;
         this.configPath = configPath;
 
-        log.debug("JSON配置源初始化，配置文件: {}", configPath);
+        log.debug("JSONConfigurationSourceInitialization，Profile: {}", configPath);
     }
 
     @Override
@@ -37,7 +37,7 @@ public class JsonConfigSource implements ProviderConfigSource {
             Resource resource = resourceLoader.getResource(configPath);
 
             if (!resource.exists()) {
-                log.warn("配置文件不存在: {}", configPath);
+                log.warn("ConfigurationFileDoesNotExist: {}", configPath);
                 return Collections.emptyList();
             }
 
@@ -47,11 +47,11 @@ public class JsonConfigSource implements ProviderConfigSource {
             );
 
             List<ProviderConfig> providers = config.getProviders();
-            log.debug("成功从JSON加载 {} 个Provider配置", providers.size());
+            log.debug("SuccessfullyLoadedFromJSON {} ProviderConfiguration", providers.size());
 
             return providers;
         } catch (Exception e) {
-            log.error("加载JSON配置失败: {}", configPath, e);
+            log.error("FailedToLoadJSONConfiguration: {}", configPath, e);
             return Collections.emptyList();
         }
     }

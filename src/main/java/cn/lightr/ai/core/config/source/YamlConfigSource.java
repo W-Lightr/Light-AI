@@ -24,7 +24,7 @@ public class YamlConfigSource implements ProviderConfigSource {
 
     public YamlConfigSource(LightAiProperties properties) {
         this.properties = properties;
-        log.debug("YAML配置源初始化");
+        log.debug("YAMLConfigurationSourceInitialization");
     }
 
     @Override
@@ -33,7 +33,7 @@ public class YamlConfigSource implements ProviderConfigSource {
             Map<String, LightAiProperties.ProviderProperties> providers = properties.getProviders();
 
             if (providers == null || providers.isEmpty()) {
-                log.debug("未找到YAML配置的Provider");
+                log.debug("NoProviderFoundForYAMLConfiguration");
                 return Collections.emptyList();
             }
 
@@ -47,14 +47,14 @@ public class YamlConfigSource implements ProviderConfigSource {
                 ProviderConfig config = convertToProviderConfig(providerId, props);
                 configs.add(config);
 
-                log.debug("从YAML加载Provider配置: id={}, type={}", providerId, props.getType());
+                log.debug("LoadProviderConfigurationFromYAML: id={}, type={}", providerId, props.getType());
             }
 
-            log.debug("成功从YAML加载 {} 个Provider配置", configs.size());
+            log.debug("SuccessfullyLoadedFromYAML {} ProviderConfiguration", configs.size());
             return configs;
 
         } catch (Exception e) {
-            log.error("加载YAML配置失败", e);
+            log.error("FailedToLoadYAMLConfiguration", e);
             return Collections.emptyList();
         }
     }

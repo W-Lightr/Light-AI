@@ -32,14 +32,14 @@ public class AIEngineFactory {
         if (config == null) {
             throw new IllegalArgumentException("ProviderConfig cannot be null");
         }
-        log.debug("创建AI引擎: type={}, provider={}", config.getEngineType(), config.getType());
+        log.debug("CreateAIEngine: type={}, provider={}", config.getEngineType(), config.getType());
         switch (config.getEngineType()) {
             case "spring-ai":
                 return createSpringAIEngine(config);
             case "custom":
                 return createCustomEngine(config);
             default:
-                log.warn("未知的引擎类型: {}, 使用Spring AI", config.getEngineType());
+                log.warn("UnknownEngineType: {}, UsingTheSpringAI", config.getEngineType());
                 return createSpringAIEngine(config);
         }
     }
@@ -74,7 +74,7 @@ public class AIEngineFactory {
             //     return createAnthropicModel(config);
 
             default:
-                log.warn("未知的Provider类型: {}, 使用OpenAI兼容模式", providerType);
+                log.warn("UnknownProviderType: {}, UsingOpenAICompatibilityMode", providerType);
                 return createOpenAiCompatibleModel(config);
         }
     }

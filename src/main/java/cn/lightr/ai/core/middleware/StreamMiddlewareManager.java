@@ -34,7 +34,7 @@ public class StreamMiddlewareManager {
     public void use(StreamMiddleware middleware) {
         middlewares.add(middleware);
         sorted = false; // 添加新中间件后需要重新排序
-        log.debug("添加流式中间件: {} (优先级: {})",
+        log.debug("AddStreamingMiddleware: {} (Priority: {})",
                 middleware.getClass().getSimpleName(),
                 middleware.getPriority());
     }
@@ -62,7 +62,7 @@ public class StreamMiddlewareManager {
             if (log.isDebugEnabled()) {
                 for (int i = 0; i < middlewares.size(); i++) {
                     StreamMiddleware m = middlewares.get(i);
-                    log.debug("  {}. {} (优先级: {})",
+                    log.debug("  {}. {} (Priority: {})",
                             i + 1,
                             m.getClass().getSimpleName(),
                             m.getPriority());
