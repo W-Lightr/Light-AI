@@ -119,17 +119,9 @@ public class LightAiAutoConfiguration {
                                                          ProviderFactory providerFactory,
                                                          ProviderRegistry providerRegistry) {
         log.debug("Initializing DynamicProviderManager with {} config sources", configSources.size());
-        DynamicProviderManager manager = new DynamicProviderManager(configSources, providerFactory, providerRegistry);
-
-        // 自动初始化所有Provider
-        try {
-            manager.refresh();
-            log.debug("Successfully initialized all providers");
-        } catch (Exception e) {
-            log.error("Failed to initialize providers", e);
-        }
-
-        return manager;
+        // DynamicProviderManager 实现了 ApplicationRunner 接口
+        // Spring Boot 会在应用启动完成后自动调用 run() 方法来初始化 Providers
+        return new DynamicProviderManager(configSources, providerFactory, providerRegistry);
     }
 
     /**
