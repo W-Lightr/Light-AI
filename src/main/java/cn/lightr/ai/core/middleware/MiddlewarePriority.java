@@ -1,46 +1,50 @@
 package cn.lightr.ai.core.middleware;
 
 /**
- * 中间件优先级常量
- * 优先级数字越小，执行顺序越靠前（越外层）
+ * 中间件优先级常量定义
  *
- * @author Lightr
+ * <p>数字越小，优先级越高（越早执行）。
+ * 系统保留优先级范围：1-99
+ * 用户自定义优先级建议从 100 开始
+ *
+ * @author lightr
+ * @since 1.0.0
  */
-public final class MiddlewarePriority {
+public class MiddlewarePriority {
 
-    private MiddlewarePriority() {
-        // 防止实例化
-    }
-
-    // ============ 系统保留优先级范围: 1-99 ============
+    public static final int REQUEST_LOGGER = 1;
 
     /**
-     * 重试中间件 - 最高优先级（最外层）
-     * 应该在最外层，这样才能对整个调用链进行重试
+     * 重试边界中间件优先级
+     * 这是一个空中间件，用于在 RetryMiddleware 和 RequestLoggerMiddleware 之间建立边界
+     * 确保 RequestLoggerMiddleware 能够接收到 RetryMiddleware 捕获的错误信号
      */
-    public static final int RETRY = 1;
+    public static final int RETRY_BOUNDARY = 2;
 
     /**
-     * 请求日志记录中间件 - 高优先级
-     * 应该在重试内部，可以记录每次请求的完整数据
+     * 重试中间件优先级
+     * 处理请求失败时的重试逻辑
      */
-    public static final int REQUEST_LOGGER = 2;
+    public static final int RETRY = 10;
 
     /**
-     * 统一日志中间件 - 中等优先级
-     * 在最内层，记录基础日志信息
+     * 统一日志记录中间件优先级
+     * 记录每次 AI 调用的详细日志（包括每次重试）
      */
-    public static final int UNIFIED_LOGGING = 3;
-
-    // ============ 用户自定义优先级范围: 100+ ============
+    public static final int UNIFIED_LOGGING = 11;
 
     /**
-     * 用户自定义中间件的默认优先级
+     * 用户自定义中间件默认优先级
+     * 建议用户从这个值开始定义自己的中间件优先级
      */
     public static final int USER_DEFAULT = 100;
 
     /**
-     * 用户自定义中间件的最低优先级（最内层）
+     * 用户自定义中间件最低优先级（最后执行）
      */
     public static final int USER_LOWEST = Integer.MAX_VALUE;
+
+    private MiddlewarePriority() {
+        // 工具类，不允许实例化
+    }
 }

@@ -49,9 +49,9 @@ public class RetryMiddleware<T> implements Middleware<T>, StreamMiddleware {
             maxAttempts = context.getProviderConfig().getMaxRetries();
         }
         return next.proceed(context)
-                .retryWhen(createRetrySpec("普通调用", context))
+                .retryWhen(createRetrySpec("NormalCall", context))
                 .doOnError(error ->
-                    log.error("普通调用重试失败 - Provider: {}, 错误: {}",
+                    log.error("NormalCallRetryFailed - Provider: {}, Error: {}",
                         context.getProviderConfig().getId(),
                         error.getMessage()));
     }
@@ -63,9 +63,9 @@ public class RetryMiddleware<T> implements Middleware<T>, StreamMiddleware {
             maxAttempts = context.getProviderConfig().getMaxRetries();
         }
         return next.execute(context)
-                .retryWhen(createRetrySpec("流式调用", context))
+                .retryWhen(createRetrySpec("StreamingInvocation", context))
                 .doOnError(error ->
-                    log.error("流式调用重试失败 - Provider: {}, 错误: {}",
+                    log.error("StreamingCallRetryFailed - Provider: {}, Error: {}",
                         context.getProviderConfig().getId(),
                         error.getMessage()));
     }
@@ -88,14 +88,14 @@ public class RetryMiddleware<T> implements Middleware<T>, StreamMiddleware {
         Retry retrySpec = Retry.backoff(maxAttempts, initialBackoff)
                 .maxBackoff(maxBackoff)
                 .doBeforeRetry(retrySignal ->
-                    log.warn("[{}] 正在重试 (第 {}/{} 次) - Provider: {}, 原因: {}",
+                    log.warn("[{}] Retrying ({}/{}) - Provider: {}, Reason: {}",
                         type,
                         retrySignal.totalRetries() + 1,
                         maxAttempts,
                         providerId,
                         retrySignal.failure().getMessage()))
                 .onRetryExhaustedThrow((retryBackoffSpec, retrySignal) -> {
-                    log.error("[{}] 重试次数已用尽 ({} 次) - Provider: {}, 最后错误: {}",
+                    log.error("[{}] RetryExhausted ({}) - Provider: {}, LastError: {}",
                         type,
                         maxAttempts,
                         providerId,

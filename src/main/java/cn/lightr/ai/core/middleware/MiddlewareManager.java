@@ -31,7 +31,7 @@ public class MiddlewareManager<T> {
     public void use(Middleware<T> middleware) {
         middlewares.add(middleware);
         sorted = false; // 添加新中间件后需要重新排序
-        log.debug("添加中间件: {} (优先级: {})",
+        log.debug("AddMiddleware: {} (Priority: {})",
                 middleware.getClass().getSimpleName(),
                 middleware.getPriority());
     }
@@ -55,7 +55,7 @@ public class MiddlewareManager<T> {
             if (log.isDebugEnabled()) {
                 for (int i = 0; i < middlewares.size(); i++) {
                     Middleware<T> m = middlewares.get(i);
-                    log.debug("  {}. {} (优先级: {})",
+                    log.debug("  {}. {} (Priority: {})",
                             i + 1,
                             m.getClass().getSimpleName(),
                             m.getPriority());
@@ -85,7 +85,7 @@ public class MiddlewareManager<T> {
     public void clear() {
         middlewares.clear();
         sorted = false;
-        log.debug("清空所有中间件");
+        log.debug("ClearAllMiddleware");
     }
 
     /**

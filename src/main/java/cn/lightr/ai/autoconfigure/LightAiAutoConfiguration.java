@@ -11,6 +11,7 @@ import cn.lightr.ai.core.logger.AIRequestLogger;
 import cn.lightr.ai.core.middleware.MiddlewareManager;
 import cn.lightr.ai.core.middleware.StreamMiddlewareManager;
 import cn.lightr.ai.core.middleware.builtin.RequestLoggerMiddleware;
+import cn.lightr.ai.core.middleware.builtin.RetryBoundaryMiddleware;
 import cn.lightr.ai.core.middleware.builtin.RetryMiddleware;
 import cn.lightr.ai.core.middleware.builtin.UnifiedLoggingMiddleware;
 import cn.lightr.ai.core.provider.DynamicProviderManager;
@@ -182,6 +183,17 @@ public class LightAiAutoConfiguration {
     }
 
     /**
+     * 配置 RetryBoundaryMiddleware
+     * 这是一个空中间件，用于在 RetryMiddleware 和 RequestLoggerMiddleware 之间建立边界
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public RetryBoundaryMiddleware retryBoundaryMiddleware() {
+        log.debug("Initializing RetryBoundaryMiddleware");
+        return new RetryBoundaryMiddleware();
+    }
+
+    /**
      * 配置 RetryMiddleware
      */
     @Bean
@@ -215,26 +227,23 @@ public class LightAiAutoConfiguration {
             @org.springframework.beans.factory.annotation.Autowired(required = false)
             RetryMiddleware<ChatMessage> retryMiddleware,
             @org.springframework.beans.factory.annotation.Autowired(required = false)
+            RetryBoundaryMiddleware retryBoundaryMiddleware,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
             RequestLoggerMiddleware requestLoggerMiddleware) {
         log.debug("Initializing MiddlewareManager");
         MiddlewareManager<ChatMessage> manager = new MiddlewareManager<>();
-
-        // 1. 先注册 RetryMiddleware（如果存在）
-        // 重试中间件应该在最外层，这样才能对整个调用链进行重试
-        if (retryMiddleware != null) {
-            manager.use(retryMiddleware);
-            log.debug("Registered RetryMiddleware");
-        }
-
-        // 2. 再注册 RequestLoggerMiddleware（如果存在）
-        // 请求日志中间件应该在重试内部，可以记录每次请求的完整数据
         if (requestLoggerMiddleware != null) {
             manager.use(requestLoggerMiddleware);
             log.debug("Registered RequestLoggerMiddleware for chat");
         }
-
-        // 3. 最后注册 UnifiedLoggingMiddleware（如果存在）
-        // 统一日志中间件在最内层，记录基础日志信息
+        if (retryBoundaryMiddleware != null) {
+            manager.use(retryBoundaryMiddleware);
+            log.debug("Registered RetryBoundaryMiddleware");
+        }
+        if (retryMiddleware != null) {
+            manager.use(retryMiddleware);
+            log.debug("Registered RetryMiddleware");
+        }
         if (loggingMiddleware != null) {
             manager.use(loggingMiddleware);
             log.debug("Registered UnifiedLoggingMiddleware for chat");
@@ -254,26 +263,25 @@ public class LightAiAutoConfiguration {
             @org.springframework.beans.factory.annotation.Autowired(required = false)
             RetryMiddleware<ChatMessage> retryMiddleware,
             @org.springframework.beans.factory.annotation.Autowired(required = false)
+            RetryBoundaryMiddleware retryBoundaryMiddleware,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
             RequestLoggerMiddleware requestLoggerMiddleware) {
         log.debug("Initializing StreamMiddlewareManager");
         StreamMiddlewareManager manager = new StreamMiddlewareManager();
 
-        // 1. 先注册 RetryMiddleware（如果存在）
-        // 重试中间件应该在最外层，这样才能对整个流式调用进行重试
-        if (retryMiddleware != null) {
-            manager.use(retryMiddleware);
-            log.debug("Registered RetryMiddleware for stream");
-        }
-
-        // 2. 再注册 RequestLoggerMiddleware（如果存在）
-        // 请求日志中间件记录完整的流式请求数据
         if (requestLoggerMiddleware != null) {
             manager.use(requestLoggerMiddleware);
             log.debug("Registered RequestLoggerMiddleware for stream");
         }
 
-        // 3. 最后注册 UnifiedLoggingMiddleware（如果存在）
-        // 统一日志中间件记录基础日志信息
+        if (retryBoundaryMiddleware != null) {
+            manager.use(retryBoundaryMiddleware);
+            log.debug("Registered RetryBoundaryMiddleware for stream");
+        }
+        if (retryMiddleware != null) {
+            manager.use(retryMiddleware);
+            log.debug("Registered RetryMiddleware for stream");
+        }
         if (loggingMiddleware != null) {
             manager.use(loggingMiddleware);
             log.debug("Registered UnifiedLoggingMiddleware for stream");
