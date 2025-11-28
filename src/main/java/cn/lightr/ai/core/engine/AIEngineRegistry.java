@@ -34,7 +34,7 @@ public class AIEngineRegistry {
 
         // 注册
         engines.put(id, engine);
-        log.debug("注册AI引擎: {} (type: {}, name: {})", id, engine.getType(), engine.getName());
+        log.debug("RegisterAIEngine: {} (type: {}, name: {})", id, engine.getType(), engine.getName());
     }
 
     /**

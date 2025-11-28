@@ -40,7 +40,7 @@ public class ProviderRegistry {
      */
     public void register(String providerId, ProviderConfig config) {
         if (config == null || !config.isValid()) {
-            log.warn("尝试注册无效的 Provider 配置: {}", config);
+            log.warn("AttemptToRegisterInvalidProviderConfiguration: {}", config);
             return;
         }
 
@@ -51,11 +51,11 @@ public class ProviderRegistry {
         if (config.getAliases() != null) {
             for (String alias : config.getAliases()) {
                 aliases.put(alias, providerId);
-                log.debug("注册别名: {} -> {}", alias, providerId);
+                log.debug("RegisterAlias: {} -> {}", alias, providerId);
             }
         }
 
-        log.debug("注册 Provider 配置: {} (type: {})", providerId, config.getType());
+        log.debug("RegisterProviderConfiguration: {} (type: {})", providerId, config.getType());
     }
 
     /**
@@ -128,7 +128,7 @@ public class ProviderRegistry {
                 config.getAliases().forEach(aliases::remove);
             }
 
-            log.debug("移除 Provider 配置: {}", providerId);
+            log.debug("RemoveProviderConfiguration: {}", providerId);
         }
     }
 
@@ -190,7 +190,7 @@ public class ProviderRegistry {
     public void clear() {
         providers.clear();
         aliases.clear();
-        log.debug("清空所有 Provider 配置");
+        log.debug("ClearAllProviderConfigurations");
     }
 
     /**
@@ -208,7 +208,7 @@ public class ProviderRegistry {
      */
     public void update(String providerId, ProviderConfig config) {
         if (config == null || !config.isValid()) {
-            log.warn("尝试更新为无效的配置: {}", providerId);
+            log.warn("AttemptToUpdateToInvalidConfiguration: {}", providerId);
             return;
         }
 
@@ -221,6 +221,6 @@ public class ProviderRegistry {
         // 注册新配置
         register(providerId, config);
 
-        log.debug("更新 Provider 配置: {}", providerId);
+        log.debug("UpdateProviderConfiguration: {}", providerId);
     }
 }
