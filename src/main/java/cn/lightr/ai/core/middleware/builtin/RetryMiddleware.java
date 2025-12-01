@@ -44,10 +44,6 @@ public class RetryMiddleware<T> implements Middleware<T>, StreamMiddleware {
 
     @Override
     public Mono<T> execute(MiddlewareContext context, MiddlewareChain<T> next) {
-        //自定义重试次数
-        if (context.getProviderConfig().getMaxRetries() != null) {
-            maxAttempts = context.getProviderConfig().getMaxRetries();
-        }
         return next.proceed(context)
                 .retryWhen(createRetrySpec("NormalCall", context))
                 .doOnError(error ->
@@ -58,10 +54,6 @@ public class RetryMiddleware<T> implements Middleware<T>, StreamMiddleware {
 
     @Override
     public Flux<StreamChunk> execute(MiddlewareContext context, StreamMiddlewareChain next) {
-        //自定义重试次数
-        if (context.getProviderConfig().getMaxRetries() != null) {
-            maxAttempts = context.getProviderConfig().getMaxRetries();
-        }
         return next.execute(context)
                 .retryWhen(createRetrySpec("StreamingInvocation", context))
                 .doOnError(error ->
@@ -83,7 +75,10 @@ public class RetryMiddleware<T> implements Middleware<T>, StreamMiddleware {
      */
     private Retry createRetrySpec(String type, MiddlewareContext context) {
         String providerId = context.getProviderConfig().getId();
-
+        //自定义重试次数
+        if (context.getProviderConfig().getMaxRetries() != null) {
+            maxAttempts = context.getProviderConfig().getMaxRetries();
+        }
         // 构建基础重试规范
         Retry retrySpec = Retry.backoff(maxAttempts, initialBackoff)
                 .maxBackoff(maxBackoff)

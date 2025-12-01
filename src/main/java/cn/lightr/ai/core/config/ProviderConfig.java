@@ -1,12 +1,10 @@
 package cn.lightr.ai.core.config;
 
-
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.springframework.aop.framework.ProxyConfig;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -135,7 +133,7 @@ public class ProviderConfig {
      * 代理配置
      */
     @JsonProperty("proxy")
-    private ProxyConfig proxy;
+    private cn.lightr.ai.core.config.ProxyConfig proxy;
 
     /**
      * 速率限制配置

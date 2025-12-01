@@ -37,6 +37,15 @@ public class ProxyConfig {
     private String password;
 
     /**
+     * 是否禁用 SSL 证书验证（insecure 模式）
+     * 默认为 false（启用证书验证）
+     * 仅用于开发环境，生产环境不建议使用
+     */
+    @JsonProperty("insecure")
+    @Builder.Default
+    private Boolean insecure = false;
+
+    /**
      * 构建代理 URL
      */
     public String toUrl() {

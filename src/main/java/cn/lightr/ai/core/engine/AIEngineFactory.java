@@ -1,8 +1,15 @@
 package cn.lightr.ai.core.engine;
 
 import cn.lightr.ai.core.config.ProviderConfig;
+import cn.lightr.ai.core.config.ProxyConfig;
 import cn.lightr.ai.core.engine.custom.CustomAIEngine;
 import cn.lightr.ai.core.engine.springai.SpringAIEngine;
+import io.netty.channel.ChannelOption;
+import io.netty.handler.ssl.SslContext;
+import io.netty.handler.ssl.SslContextBuilder;
+import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
+import io.netty.handler.timeout.ReadTimeoutHandler;
+import io.netty.handler.timeout.WriteTimeoutHandler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.model.SimpleApiKey;
@@ -12,6 +19,16 @@ import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.ai.zhipuai.ZhiPuAiChatModel;
 import org.springframework.ai.zhipuai.ZhiPuAiChatOptions;
 import org.springframework.ai.zhipuai.api.ZhiPuAiApi;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.http.client.ReactorClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
+import reactor.netty.transport.ProxyProvider;
+
+import javax.net.ssl.SSLException;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 /**
  * AI引擎工厂
@@ -104,6 +121,13 @@ public class AIEngineFactory {
         }
         // 添加自定义请求头
         apiBuilder.headers(config.getHeaders());
+
+        // 设置配置了代理和超时的 WebClient（流式请求）
+        apiBuilder.webClientBuilder(createConfiguredWebClientBuilder(config));
+
+        // 设置配置了代理和超时的 RestClient（非流式请求）
+        apiBuilder.restClientBuilder(createConfiguredRestClientBuilder(config));
+
         OpenAiApi api = apiBuilder.build();
 
         // 配置Chat Options
@@ -172,6 +196,13 @@ public class AIEngineFactory {
         if (config.getCompletionsPath() != null && !config.getCompletionsPath().isBlank()) {
             apiBuilder.completionsPath(config.getCompletionsPath());
         }
+
+        // 设置配置了代理和超时的 WebClient（流式请求）
+        apiBuilder.webClientBuilder(createConfiguredWebClientBuilder(config));
+
+        // 设置配置了代理和超时的 RestClient（非流式请求）
+        apiBuilder.restClientBuilder(createConfiguredRestClientBuilder(config));
+
         ZhiPuAiApi api = apiBuilder.build();
 
         // 配置Chat Options
@@ -212,6 +243,95 @@ public class AIEngineFactory {
 
         // 使用Builder模式创建ZhiPuAiChatModel
         return new ZhiPuAiChatModel(api, options);
+    }
+
+    /**
+     * 创建配置了代理、超时和SSL的 Reactor Netty HttpClient
+     * WebClient 和 RestClient 共用此方法，避免代码重复
+     */
+    private HttpClient createConfiguredHttpClient(ProviderConfig config) {
+        // 创建 HttpClient
+        HttpClient httpClient = HttpClient.create();
+
+        // 配置连接超时
+        int connectTimeout = config.getTimeout() != null ? config.getTimeout() : 60000;
+        httpClient = httpClient.option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeout);
+
+        // 配置读写超时
+        // httpClient = httpClient.doOnConnected(conn -> {
+        //     int timeout = config.getTimeout() != null ? config.getTimeout() : 60000;
+        //     conn.addHandlerLast(new ReadTimeoutHandler(timeout, TimeUnit.MILLISECONDS));
+        //     conn.addHandlerLast(new WriteTimeoutHandler(timeout, TimeUnit.MILLISECONDS));
+        // });
+
+        // 配置代理
+        ProxyConfig proxyConfig = config.getProxy();
+        if (proxyConfig != null && Boolean.TRUE.equals(proxyConfig.getEnabled())) {
+            log.debug("Configuring proxy for provider {}: {}:{}",
+                config.getId(), proxyConfig.getHost(), proxyConfig.getPort());
+
+            final String username = proxyConfig.getUsername();
+            final String password = proxyConfig.getPassword();
+
+            httpClient = httpClient.proxy(proxy -> {
+                ProxyProvider.Proxy proxyType = "http".equalsIgnoreCase(proxyConfig.getProtocol())
+                    ? ProxyProvider.Proxy.HTTP
+                    : ProxyProvider.Proxy.SOCKS5;
+
+                ProxyProvider.Builder builder = proxy.type(proxyType)
+                     .host(proxyConfig.getHost())
+                     .port(proxyConfig.getPort());
+
+                // 配置代理认证（如果提供了用户名和密码）
+                if (username != null && !username.isEmpty() && password != null && !password.isEmpty()) {
+                    builder.username(username).password(s -> password);
+                }
+            });
+        }
+
+        // 配置 SSL（insecure 模式）
+        if (proxyConfig != null && Boolean.TRUE.equals(proxyConfig.getInsecure())) {
+            log.warn("SSL certificate verification is DISABLED for provider {}. " +
+                    "This should ONLY be used in development/testing environments!", config.getId());
+
+            try {
+                SslContext sslContext = SslContextBuilder
+                    .forClient()
+                    .trustManager(InsecureTrustManagerFactory.INSTANCE)
+                    .build();
+
+                httpClient = httpClient.secure(sslSpec -> sslSpec.sslContext(sslContext));
+            } catch (SSLException e) {
+                log.error("Failed to create insecure SSL context for provider {}", config.getId(), e);
+                throw new RuntimeException("Failed to configure insecure SSL", e);
+            }
+        }
+
+        // 配置响应超时
+        if (config.getTimeout() != null) {
+            httpClient = httpClient.responseTimeout(Duration.ofMillis(config.getTimeout()));
+        }
+
+        return httpClient;
+    }
+
+    /**
+     * 创建配置了代理、超时的 WebClient.Builder（用于流式请求）
+     */
+    private WebClient.Builder createConfiguredWebClientBuilder(ProviderConfig config) {
+        HttpClient httpClient = createConfiguredHttpClient(config);
+        return WebClient.builder()
+            .clientConnector(new ReactorClientHttpConnector(httpClient));
+    }
+
+    /**
+     * 创建配置了代理、超时的 RestClient.Builder（用于非流式请求）
+     */
+    private RestClient.Builder createConfiguredRestClientBuilder(ProviderConfig config) {
+        HttpClient httpClient = createConfiguredHttpClient(config);
+        ReactorClientHttpRequestFactory requestFactory = new ReactorClientHttpRequestFactory(httpClient);
+        return RestClient.builder()
+            .requestFactory(requestFactory);
     }
 
     /**
