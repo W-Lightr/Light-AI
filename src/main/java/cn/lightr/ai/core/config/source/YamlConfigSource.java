@@ -3,8 +3,6 @@ package cn.lightr.ai.core.config.source;
 import cn.lightr.ai.autoconfigure.LightAiProperties;
 import cn.lightr.ai.core.config.ProviderConfig;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,6 +12,7 @@ import java.util.Map;
 /**
  * YAML配置源实现
  * 从application.yml中的lightr.ai.providers读取Provider配置
+ * 直接使用 ProviderConfig，与 JSON 配置保持一致
  *
  * @author Lightr
  */
@@ -30,7 +29,7 @@ public class YamlConfigSource implements ProviderConfigSource {
     @Override
     public List<ProviderConfig> loadConfigs() {
         try {
-            Map<String, LightAiProperties.ProviderProperties> providers = properties.getProviders();
+            Map<String, ProviderConfig> providers = properties.getProviders();
 
             if (providers == null || providers.isEmpty()) {
                 log.debug("NoProviderFoundForYAMLConfiguration");
@@ -39,15 +38,23 @@ public class YamlConfigSource implements ProviderConfigSource {
 
             List<ProviderConfig> configs = new ArrayList<>();
 
-            for (Map.Entry<String, LightAiProperties.ProviderProperties> entry : providers.entrySet()) {
+            // 直接使用 ProviderConfig，只需设置 id 和 name（如果未设置）
+            for (Map.Entry<String, ProviderConfig> entry : providers.entrySet()) {
                 String providerId = entry.getKey();
-                LightAiProperties.ProviderProperties props = entry.getValue();
+                ProviderConfig config = entry.getValue();
 
-                // 转换为ProviderConfig
-                ProviderConfig config = convertToProviderConfig(providerId, props);
+                // 设置 id（如果未设置）
+                if (config.getId() == null || config.getId().isEmpty()) {
+                    config.setId(providerId);
+                }
+
+                // 设置 name（如果未设置，使用 id）
+                if (config.getName() == null || config.getName().isEmpty()) {
+                    config.setName(providerId);
+                }
+
                 configs.add(config);
-
-                log.debug("LoadProviderConfigurationFromYAML: id={}, type={}", providerId, props.getType());
+                log.debug("LoadProviderConfigurationFromYAML: id={}, type={}", providerId, config.getType());
             }
 
             log.debug("SuccessfullyLoadedFromYAML {} ProviderConfiguration", configs.size());
@@ -57,45 +64,6 @@ public class YamlConfigSource implements ProviderConfigSource {
             log.error("FailedToLoadYAMLConfiguration", e);
             return Collections.emptyList();
         }
-    }
-
-    /**
-     * 将ProviderProperties转换为ProviderConfig
-     */
-    private ProviderConfig convertToProviderConfig(String providerId, LightAiProperties.ProviderProperties props) {
-        ProviderConfig.ProviderConfigBuilder builder = ProviderConfig.builder()
-                .id(providerId)
-                .type(props.getType())
-                .name(props.getName() != null ? props.getName() : providerId)
-                .baseUrl(props.getBaseUrl())
-                .completionsPath(props.getCompletionsPath())
-                .apiKey(props.getApiKey())
-                .model(props.getModel())
-                .enabled(props.getEnabled() != null ? props.getEnabled() : true)
-                .timeout(props.getTimeout() != null ? props.getTimeout() : 60000)
-                .maxRetries(props.getMaxRetries() != null ? props.getMaxRetries() : 3)
-                .stream(props.getStream() != null ? props.getStream() : true)
-                .engineType(props.getEngineType() != null ? props.getEngineType() : "spring-ai");
-
-        // 转换headers
-        if (props.getHeaders() != null && !props.getHeaders().isEmpty()) {
-            MultiValueMap<String, String> headers = new LinkedMultiValueMap<>();
-            props.getHeaders().forEach((key, value) ->
-                headers.add(key, value)
-            );
-            builder.headers(headers);
-        }
-
-        // 设置extraArg和extraBody
-        if (props.getExtraArg() != null && !props.getExtraArg().isEmpty()) {
-            builder.extraArg(props.getExtraArg());
-        }
-
-        if (props.getExtraBody() != null && !props.getExtraBody().isEmpty()) {
-            builder.extraBody(props.getExtraBody());
-        }
-
-        return builder.build();
     }
 
     @Override

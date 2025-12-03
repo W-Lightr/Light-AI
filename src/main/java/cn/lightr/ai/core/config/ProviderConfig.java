@@ -95,18 +95,18 @@ public class ProviderConfig {
     private Map<String, Object> extraBody;
 
     /**
-     * 超时时间(毫秒)
-     */
-    @JsonProperty("timeout")
-    @Builder.Default
-    private Integer timeout = 60000;
-
-    /**
      * 最大重试次数
      */
     @JsonProperty("maxRetries")
     @Builder.Default
     private Integer maxRetries = 3;
+
+    /**
+     * HTTP 客户端配置（Reactor Netty）
+     */
+    @JsonProperty("httpClient")
+    @Builder.Default
+    private HttpClientConfig httpClient = new HttpClientConfig();
 
     /**
      * 是否支持流式响应
@@ -138,14 +138,15 @@ public class ProviderConfig {
     /**
      * 速率限制配置
      */
-    @JsonProperty("rateLimit")
-    private RateLimitConfig rateLimit;
+    // @JsonProperty("rateLimit")
+    // private RateLimitConfig rateLimit;
 
     /**
      * 引擎类型
      */
     @JsonProperty("engineType")
-    private String engineType;
+    @Builder.Default
+    private String engineType = "spring-ai";
     /**
      * 获取或初始化 headers
      */
@@ -193,6 +194,16 @@ public class ProviderConfig {
     }
 
     /**
+     * 获取或初始化 httpClient
+     */
+    public HttpClientConfig getHttpClient() {
+        if (httpClient == null) {
+            httpClient = new HttpClientConfig();
+        }
+        return httpClient;
+    }
+
+    /**
      * 验证配置是否有效
      */
     public boolean isValid() {
@@ -200,5 +211,169 @@ public class ProviderConfig {
                 && type != null && !type.isEmpty()
                 && baseUrl != null && !baseUrl.isEmpty()
                 && apiKey != null && !apiKey.isEmpty();
+    }
+
+    /**
+     * HTTP 客户端配置（Reactor Netty 生产级配置）
+     */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class HttpClientConfig {
+
+        /**
+         * 连接超时时间（毫秒）
+         * 生产环境推荐: 5000-10000ms
+         */
+        @JsonProperty("connectTimeout")
+        @Builder.Default
+        private Integer connectTimeout = 10000;
+
+        /**
+         * 读超时时间（毫秒）
+         * 生产环境推荐: 30000-180000（AI 请求可能较慢）
+         */
+        @JsonProperty("readTimeout")
+        @Builder.Default
+        private Integer readTimeout = 180000;
+
+        /**
+         * 写超时时间（毫秒）
+         * 生产环境推荐: 30000-60000ms
+         */
+        @JsonProperty("writeTimeout")
+        @Builder.Default
+        private Integer writeTimeout = 30000;
+
+        /**
+         * 响应超时时间（毫秒）
+         * 生产环境推荐: 60000-120000ms（流式响应可能需要更长时间）
+         */
+        @JsonProperty("responseTimeout")
+        @Builder.Default
+        private Integer responseTimeout = 300000;
+
+        /**
+         * 连接池最大连接数
+         * 生产环境推荐: 100-500（根据实际 QPS 调整）
+         */
+        @JsonProperty("maxConnections")
+        @Builder.Default
+        private Integer maxConnections = 500;
+
+        /**
+         * 每个主机的最大连接数
+         * 生产环境推荐: 50-100
+         */
+        @JsonProperty("maxConnectionsPerHost")
+        @Builder.Default
+        private Integer maxConnectionsPerHost = 50;
+
+        /**
+         * 连接池获取连接的最大等待时间（毫秒）
+         * 生产环境推荐: 5000-10000ms
+         */
+        @JsonProperty("pendingAcquireTimeout")
+        @Builder.Default
+        private Integer pendingAcquireTimeout = 10000;
+
+        /**
+         * 连接池最大挂起请求数
+         * 生产环境推荐: 1000-5000（根据实际 QPS 调整）
+         */
+        @JsonProperty("maxPendingAcquires")
+        @Builder.Default
+        private Integer maxPendingAcquires = 1000;
+
+        /**
+         * 空闲连接超时时间（毫秒）
+         * 生产环境推荐: 60000-300000ms（1-5分钟）
+         * null 表示使用默认值
+         */
+        @JsonProperty("maxIdleTime")
+        @Builder.Default
+        private Integer maxIdleTime = 300000;
+
+        /**
+         * 连接的最大生命周期时间（毫秒）
+         * 生产环境推荐: 600000-1800000ms（10-30分钟）
+         * null 表示不限制
+         */
+        @JsonProperty("maxLifeTime")
+        @Builder.Default
+        private Integer maxLifeTime = 1800000;
+
+        /**
+         * 连接池驱逐器运行间隔（毫秒）
+         * 生产环境推荐: 30000-60000ms
+         */
+        @JsonProperty("evictionInterval")
+        @Builder.Default
+        private Integer evictionInterval = 60000;
+
+        /**
+         * 是否启用 TCP KeepAlive
+         * 生产环境推荐: true
+         */
+        @JsonProperty("keepAlive")
+        @Builder.Default
+        private Boolean keepAlive = true;
+
+        /**
+         * 是否启用 TCP NoDelay（禁用 Nagle 算法）
+         * 生产环境推荐: true（减少延迟）
+         */
+        @JsonProperty("tcpNoDelay")
+        @Builder.Default
+        private Boolean tcpNoDelay = true;
+
+        /**
+         * 是否启用连接池指标监控
+         * 生产环境推荐: true
+         */
+        @JsonProperty("metricsEnabled")
+        @Builder.Default
+        private Boolean metricsEnabled = true;
+
+        /**
+         * 是否启用 HTTP/2
+         * 生产环境推荐: false（大多数 AI API 使用 HTTP/1.1）
+         */
+        @JsonProperty("http2Enabled")
+        @Builder.Default
+        private Boolean http2Enabled = false;
+
+        /**
+         * 是否启用请求/响应日志
+         * 生产环境推荐: false（性能考虑，使用专门的日志拦截器）
+         */
+        @JsonProperty("wiretap")
+        @Builder.Default
+        private Boolean wiretap = false;
+
+        /**
+         * 是否启用连接池（推荐启用以提高性能）
+         * 生产环境推荐: true
+         */
+        @JsonProperty("poolEnabled")
+        @Builder.Default
+        private Boolean poolEnabled = true;
+
+        /**
+         * 是否跟随重定向
+         * 生产环境推荐: true
+         */
+        @JsonProperty("followRedirect")
+        @Builder.Default
+        private Boolean followRedirect = true;
+
+        /**
+         * 是否压缩请求体
+         * 生产环境推荐: true
+         */
+        @JsonProperty("compress")
+        @Builder.Default
+        private Boolean compress = true;
     }
 }

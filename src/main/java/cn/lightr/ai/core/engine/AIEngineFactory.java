@@ -24,6 +24,7 @@ import org.springframework.http.client.ReactorClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.netty.http.client.HttpClient;
+import reactor.netty.resources.ConnectionProvider;
 import reactor.netty.transport.ProxyProvider;
 
 import javax.net.ssl.SSLException;
@@ -246,23 +247,54 @@ public class AIEngineFactory {
     }
 
     /**
-     * 创建配置了代理、超时和SSL的 Reactor Netty HttpClient
+     * 创建配置了代理、超时、连接池和SSL的 Reactor Netty HttpClient（生产级配置）
      * WebClient 和 RestClient 共用此方法，避免代码重复
      */
     private HttpClient createConfiguredHttpClient(ProviderConfig config) {
-        // 创建 HttpClient
-        HttpClient httpClient = HttpClient.create();
+        ProviderConfig.HttpClientConfig httpConfig = config.getHttpClient();
+
+        // 创建连接池（如果启用）
+        HttpClient httpClient;
+        if (Boolean.TRUE.equals(httpConfig.getPoolEnabled())) {
+            ConnectionProvider connectionProvider = ConnectionProvider.builder(config.getId() + "-pool")
+                .maxConnections(httpConfig.getMaxConnections())
+                .maxIdleTime(httpConfig.getMaxIdleTime() != null ?
+                    Duration.ofMillis(httpConfig.getMaxIdleTime()) : Duration.ZERO)
+                .maxLifeTime(httpConfig.getMaxLifeTime() != null ?
+                    Duration.ofMillis(httpConfig.getMaxLifeTime()) : Duration.ZERO)
+                .pendingAcquireTimeout(Duration.ofMillis(httpConfig.getPendingAcquireTimeout()))
+                .pendingAcquireMaxCount(httpConfig.getMaxPendingAcquires())
+                .evictInBackground(Duration.ofMillis(httpConfig.getEvictionInterval()))
+                .metrics(Boolean.TRUE.equals(httpConfig.getMetricsEnabled()))
+                .build();
+
+            httpClient = HttpClient.create(connectionProvider);
+            log.debug("Connection pool enabled for provider {}: maxConnections={}, maxPerHost={}",
+                config.getId(), httpConfig.getMaxConnections(), httpConfig.getMaxConnectionsPerHost());
+        } else {
+            httpClient = HttpClient.create();
+            log.debug("Connection pool disabled for provider {}", config.getId());
+        }
 
         // 配置连接超时
-        int connectTimeout = config.getTimeout() != null ? config.getTimeout() : 60000;
-        httpClient = httpClient.option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeout);
+        httpClient = httpClient.option(ChannelOption.CONNECT_TIMEOUT_MILLIS, httpConfig.getConnectTimeout());
+
+        // 配置 TCP 选项
+        if (Boolean.TRUE.equals(httpConfig.getKeepAlive())) {
+            httpClient = httpClient.option(ChannelOption.SO_KEEPALIVE, true);
+        }
+        if (Boolean.TRUE.equals(httpConfig.getTcpNoDelay())) {
+            httpClient = httpClient.option(ChannelOption.TCP_NODELAY, true);
+        }
 
         // 配置读写超时
-        // httpClient = httpClient.doOnConnected(conn -> {
-        //     int timeout = config.getTimeout() != null ? config.getTimeout() : 60000;
-        //     conn.addHandlerLast(new ReadTimeoutHandler(timeout, TimeUnit.MILLISECONDS));
-        //     conn.addHandlerLast(new WriteTimeoutHandler(timeout, TimeUnit.MILLISECONDS));
-        // });
+        httpClient = httpClient.doOnConnected(conn -> {
+            conn.addHandlerLast(new ReadTimeoutHandler(httpConfig.getReadTimeout(), TimeUnit.MILLISECONDS));
+            conn.addHandlerLast(new WriteTimeoutHandler(httpConfig.getWriteTimeout(), TimeUnit.MILLISECONDS));
+        });
+
+        // 配置响应超时
+        httpClient = httpClient.responseTimeout(Duration.ofMillis(httpConfig.getResponseTimeout()));
 
         // 配置代理
         ProxyConfig proxyConfig = config.getProxy();
@@ -307,10 +339,34 @@ public class AIEngineFactory {
             }
         }
 
-        // 配置响应超时
-        if (config.getTimeout() != null) {
-            httpClient = httpClient.responseTimeout(Duration.ofMillis(config.getTimeout()));
+        // 配置 HTTP/2（如果启用）
+        if (Boolean.TRUE.equals(httpConfig.getHttp2Enabled())) {
+            httpClient = httpClient.protocol(reactor.netty.http.HttpProtocol.H2);
+            log.debug("HTTP/2 enabled for provider {}", config.getId());
         }
+
+        // 配置请求压缩
+        if (Boolean.TRUE.equals(httpConfig.getCompress())) {
+            httpClient = httpClient.compress(true);
+        }
+
+        // 配置重定向跟随
+        if (Boolean.TRUE.equals(httpConfig.getFollowRedirect())) {
+            httpClient = httpClient.followRedirect(true);
+        }
+
+        // 配置 Wiretap（调试日志）
+        if (Boolean.TRUE.equals(httpConfig.getWiretap())) {
+            httpClient = httpClient.wiretap(true);
+            log.warn("Wiretap (debug logging) is ENABLED for provider {}. " +
+                    "This may impact performance in production!", config.getId());
+        }
+
+        log.debug("Reactor Netty HttpClient configured for provider {}: connectTimeout={}ms, " +
+                "readTimeout={}ms, writeTimeout={}ms, responseTimeout={}ms, poolEnabled={}, maxConnections={}",
+                config.getId(), httpConfig.getConnectTimeout(), httpConfig.getReadTimeout(),
+                httpConfig.getWriteTimeout(), httpConfig.getResponseTimeout(),
+                httpConfig.getPoolEnabled(), httpConfig.getMaxConnections());
 
         return httpClient;
     }
