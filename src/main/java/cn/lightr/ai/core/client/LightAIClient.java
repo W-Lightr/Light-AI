@@ -5,8 +5,6 @@ import cn.lightr.ai.core.engine.AIEngine;
 import cn.lightr.ai.core.engine.AIEngineRegistry;
 import cn.lightr.ai.core.engine.EngineChatRequest;
 import cn.lightr.ai.core.message.ChatMessage;
-import cn.lightr.ai.core.message.Conversation;
-import cn.lightr.ai.core.message.MessageRole;
 import cn.lightr.ai.core.message.StreamChunk;
 import cn.lightr.ai.core.middleware.MiddlewareContext;
 import cn.lightr.ai.core.middleware.MiddlewareManager;
@@ -16,9 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Light AI 统一客户端
@@ -121,40 +117,6 @@ public class LightAIClient {
                 return engine.chatStream(engineRequest);
             });
         });
-    }
-
-    /**
-     * 使用对话上下文发送消息
-     *
-     * @param conversation 对话上下文
-     * @param userMessage 用户消息
-     * @return 助手响应
-     */
-    public Mono<ChatMessage> chatWithConversation(Conversation conversation, String userMessage) {
-        // 添加用户消息到对话
-        ChatMessage userMsg = ChatMessage.builder()
-                .id(UUID.randomUUID().toString())
-                .role(MessageRole.USER)
-                .content(userMessage)
-                .createdAt(Instant.now())
-                .build();
-
-        conversation.addMessage(userMsg);
-
-        // 创建请求
-        ChatRequest request = ChatRequest.builder()
-                .providerId(conversation.getProviderId())
-                .model(conversation.getModel())
-                .systemPrompt(conversation.getSystemPrompt())
-                .messages(conversation.getMessages())
-                .build();
-
-        // 发送请求
-        return chat(request)
-                .doOnSuccess(response -> {
-                    // 添加响应到对话
-                    conversation.addMessage(response);
-                });
     }
 
     /**

@@ -1,6 +1,7 @@
 package cn.lightr.ai.core.logger;
 
 import cn.lightr.ai.core.message.ChatMessage;
+import cn.lightr.ai.core.message.ReqMessage;
 import cn.lightr.ai.core.message.StreamChunk;
 
 import java.util.List;
@@ -80,7 +81,7 @@ public interface AIRequestLogger {
         /**
          * 获取请求消息列表
          */
-        List<ChatMessage> getRequestMessages();
+        List<ReqMessage> getRequestMessages();
 
         /**
          * 获取系统提示词
@@ -175,7 +176,7 @@ public interface AIRequestLogger {
         /**
          * 获取请求消息列表
          */
-        List<ChatMessage> getRequestMessages();
+        List<ReqMessage> getRequestMessages();
 
         /**
          * 获取系统提示词
@@ -235,7 +236,7 @@ public interface AIRequestLogger {
         /**
          * 获取请求消息列表
          */
-        List<ChatMessage> getRequestMessages();
+        List<ReqMessage> getRequestMessages();
 
         /**
          * 获取系统提示词

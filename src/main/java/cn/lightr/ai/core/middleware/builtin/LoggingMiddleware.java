@@ -4,6 +4,7 @@ import cn.lightr.ai.core.message.ChatMessage;
 import cn.lightr.ai.core.middleware.Middleware;
 import cn.lightr.ai.core.middleware.MiddlewareChain;
 import cn.lightr.ai.core.middleware.MiddlewareContext;
+import cn.lightr.ai.core.util.ChatMessageUtil;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
 
@@ -47,7 +48,7 @@ public class LoggingMiddleware<T> implements Middleware<T> {
                     long duration = System.currentTimeMillis() - startTime;
                     if (logResponseDetails && result instanceof ChatMessage) {
                         ChatMessage msg = (ChatMessage) result;
-                        String content = truncate(msg.getContent(), maxContentLength);
+                        String content = truncate(ChatMessageUtil.extractContent(msg), maxContentLength);
                         log.debug("[AI响应] Provider={}, 耗时={}ms, 内容={}",
                                 context.getProviderConfig().getId(), duration, content);
                     } else {

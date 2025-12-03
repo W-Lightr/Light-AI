@@ -56,7 +56,7 @@ public class Conversation {
      */
     @JsonProperty("messages")
     @Builder.Default
-    private List<ChatMessage> messages = new ArrayList<>();
+    private List<ReqMessage> messages = new ArrayList<>();
 
     /**
      * 创建时间
@@ -94,7 +94,7 @@ public class Conversation {
     /**
      * 添加消息
      */
-    public void addMessage(ChatMessage message) {
+    public void addMessage(ReqMessage message) {
         if (messages == null) {
             messages = new ArrayList<>();
         }
@@ -105,7 +105,7 @@ public class Conversation {
     /**
      * 获取最后一条消息
      */
-    public ChatMessage getLastMessage() {
+    public ReqMessage getLastMessage() {
         if (messages == null || messages.isEmpty()) {
             return null;
         }

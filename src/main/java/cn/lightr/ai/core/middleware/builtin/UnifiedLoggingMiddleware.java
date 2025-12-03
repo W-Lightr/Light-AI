@@ -3,6 +3,7 @@ package cn.lightr.ai.core.middleware.builtin;
 import cn.lightr.ai.core.message.ChatMessage;
 import cn.lightr.ai.core.message.StreamChunk;
 import cn.lightr.ai.core.middleware.*;
+import cn.lightr.ai.core.util.ChatMessageUtil;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -52,7 +53,7 @@ public class UnifiedLoggingMiddleware implements Middleware<ChatMessage>, Stream
             .doOnSuccess(response -> {
                 long duration = System.currentTimeMillis() - startTime;
                 if (logResponseDetails) {
-                    String content = response.getContent();
+                    String content = ChatMessageUtil.extractContent(response);
                     String truncated = content != null && content.length() > maxContentLength ?
                         content.substring(0, maxContentLength) + "..." : content;
                     log.info("[AI响应] Provider={}, 耗时={}ms, 内容={}", providerId, duration, truncated);

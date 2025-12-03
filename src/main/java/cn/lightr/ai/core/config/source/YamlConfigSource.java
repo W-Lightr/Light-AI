@@ -44,7 +44,7 @@ public class YamlConfigSource implements ProviderConfigSource {
                 ProviderConfig config = entry.getValue();
                 // 验证必填参数
                 if (!config.isValid()) {
-                    log.warn("ProviderConfigurationInvalid: id={}, 必填参数缺失（type, baseUrl, apiKey）", providerId);
+                    log.warn("ProviderConfigurationInvalid: id={}, 必填参数缺失（id, type, baseUrl, apiKey）", providerId);
                     continue; // 跳过无效配置
                 }
 

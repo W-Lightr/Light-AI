@@ -1,9 +1,9 @@
 package cn.lightr.ai.core.engine.springai;
 
+import cn.lightr.ai.core.constants.StringConstants;
 import cn.lightr.ai.core.engine.AIEngine;
 import cn.lightr.ai.core.engine.EngineChatRequest;
 import cn.lightr.ai.core.message.ChatMessage;
-import cn.lightr.ai.core.message.MessageRole;
 import cn.lightr.ai.core.message.StreamChunk;
 import cn.lightr.ai.core.message.TokenUsage;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +18,6 @@ import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -158,7 +157,7 @@ public class SpringAIEngine implements AIEngine {
                         }
 
                         return Flux.just(
-                            StreamChunk.done(streamId, modelName, "stop", usage)
+                            StreamChunk.done(streamId, modelName, StringConstants.FinishReason.STOP, usage)
                         );
                     }));
 
@@ -224,14 +223,13 @@ public class SpringAIEngine implements AIEngine {
     /**
      * 转换单个消息
      */
-    private Message convertMessage(ChatMessage msg) {
+    private Message convertMessage(cn.lightr.ai.core.message.ReqMessage msg) {
         switch (msg.getRole()) {
-            case USER:
-                return new UserMessage(msg.getContent());
             case ASSISTANT:
                 return new AssistantMessage(msg.getContent());
             case SYSTEM:
                 return new SystemMessage(msg.getContent());
+            case USER:
             default:
                 return new UserMessage(msg.getContent());
         }
@@ -253,10 +251,6 @@ public class SpringAIEngine implements AIEngine {
         var output = result.getOutput();
         String content = output.getText();
 
-        // 检查是否有推理内容（o1/o3 模型）
-        Object metadata = output.getMetadata();
-        String reasoning = extractReasoning(metadata);
-
         // 构建使用情况
         TokenUsage tokenUsage = null;
         var responseMetadata = response.getMetadata();
@@ -271,14 +265,14 @@ public class SpringAIEngine implements AIEngine {
 
         // 获取完成原因
         String finishReason = result.getMetadata() != null && result.getMetadata().getFinishReason() != null
-                ? result.getMetadata().getFinishReason()
-                : "stop";
+                ? result.getMetadata().getFinishReason().toLowerCase()
+                : StringConstants.FinishReason.STOP;
 
         // 使用 createResponse 方法创建 OpenAI 格式响应
         return ChatMessage.createResponse(
                 messageId,
                 modelName,
-                "assistant",
+                StringConstants.Role.ASSISTANT,
                 content,
                 finishReason,
                 tokenUsage

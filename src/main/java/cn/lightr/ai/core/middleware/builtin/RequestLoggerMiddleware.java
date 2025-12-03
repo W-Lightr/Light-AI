@@ -2,8 +2,10 @@ package cn.lightr.ai.core.middleware.builtin;
 
 import cn.lightr.ai.core.logger.AIRequestLogger;
 import cn.lightr.ai.core.message.ChatMessage;
+import cn.lightr.ai.core.message.ReqMessage;
 import cn.lightr.ai.core.message.StreamChunk;
 import cn.lightr.ai.core.middleware.*;
+import cn.lightr.ai.core.util.ChatMessageUtil;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -234,7 +236,7 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
     private static class ChatRequestLogImpl implements AIRequestLogger.ChatRequestLog {
         private String providerId;
         private String model;
-        private List<ChatMessage> requestMessages;
+        private List<ReqMessage> requestMessages;
         private String systemPrompt;
         private ChatMessage responseMessage;
         private long requestTime;
@@ -254,7 +256,7 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
     private static class StreamRequestLogImpl implements AIRequestLogger.StreamRequestLog {
         private String providerId;
         private String model;
-        private List<ChatMessage> requestMessages;
+        private List<ReqMessage> requestMessages;
         private String systemPrompt;
         private List<StreamChunk> streamChunks;
         private String fullContent;
@@ -279,7 +281,7 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
         private final boolean isStream;
         private final String providerId;
         private final String model;
-        private final List<ChatMessage> requestMessages;
+        private final List<ReqMessage> requestMessages;
         private final String systemPrompt;
         private final String responseContent;
         private final ChatMessage responseMessage;
@@ -306,8 +308,7 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
             this.requestMessages = chatLog.getRequestMessages();
             this.systemPrompt = chatLog.getSystemPrompt();
             this.responseMessage = chatLog.getResponseMessage();
-            this.responseContent = chatLog.getResponseMessage() != null
-                ? chatLog.getResponseMessage().getContent() : null;
+            this.responseContent = ChatMessageUtil.extractContent(chatLog.getResponseMessage());
             this.streamChunks = null;
             this.fullContent = this.responseContent;
             this.fullReasoning = null;
@@ -346,5 +347,6 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
             this.errorMessage = streamLog.getErrorMessage();
             this.extraParams = streamLog.getExtraParams();
         }
+
     }
 }

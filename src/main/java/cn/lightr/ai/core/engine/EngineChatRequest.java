@@ -1,6 +1,6 @@
 package cn.lightr.ai.core.engine;
 
-import cn.lightr.ai.core.message.ChatMessage;
+import cn.lightr.ai.core.message.ReqMessage;
 import cn.lightr.ai.core.tool.ToolDefinition;
 import lombok.Builder;
 import lombok.Data;
@@ -21,7 +21,7 @@ public class EngineChatRequest {
     /**
      * 消息列表
      */
-    private List<ChatMessage> messages;
+    private List<ReqMessage> messages;
 
     /**
      * 系统提示词

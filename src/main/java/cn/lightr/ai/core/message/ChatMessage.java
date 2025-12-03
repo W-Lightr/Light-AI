@@ -89,8 +89,8 @@ public class ChatMessage {
     /**
      * 消息内容 (请求时使用)
      */
-    @JsonIgnore
-    private String content;
+    // @JsonIgnore
+    // private String content;
 
     /**
      * 消息名称(可选,用于多用户对话)
@@ -225,40 +225,6 @@ public class ChatMessage {
         private Integer reasoningTokens;
     }
 
-    // ============ 工厂方法 ============
-
-    /**
-     * 创建用户消息(用于请求)
-     */
-    public static ChatMessage user(String content) {
-        return ChatMessage.builder()
-                .role(MessageRole.USER)
-                .content(content)
-                .createdAt(Instant.now())
-                .build();
-    }
-
-    /**
-     * 创建系统消息(用于请求)
-     */
-    public static ChatMessage system(String content) {
-        return ChatMessage.builder()
-                .role(MessageRole.SYSTEM)
-                .content(content)
-                .createdAt(Instant.now())
-                .build();
-    }
-
-    /**
-     * 创建助手消息(用于请求)
-     */
-    public static ChatMessage assistant(String content) {
-        return ChatMessage.builder()
-                .role(MessageRole.ASSISTANT)
-                .content(content)
-                .createdAt(Instant.now())
-                .build();
-    }
 
     /**
      * 从简单字段创建 OpenAI 格式响应
@@ -301,7 +267,6 @@ public class ChatMessage {
                 .object("chat.completion")
                 .created(System.currentTimeMillis() / 1000)
                 .model(model)
-                // .content(content)
                 .choices(List.of(choice))
                 .usage(usage)
                 .build();

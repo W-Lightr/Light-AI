@@ -1,6 +1,6 @@
 package cn.lightr.ai.core.client;
 
-import cn.lightr.ai.core.message.ChatMessage;
+import cn.lightr.ai.core.message.ReqMessage;
 import cn.lightr.ai.core.tool.ToolDefinition;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -38,7 +38,7 @@ public class ChatRequest {
     /**
      * 消息列表
      */
-    private List<ChatMessage> messages;
+    private List<ReqMessage> messages;
 
     /**
      * 温度参数 (0.0-2.0)
