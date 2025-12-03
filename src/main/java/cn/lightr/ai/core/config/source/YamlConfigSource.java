@@ -38,19 +38,14 @@ public class YamlConfigSource implements ProviderConfigSource {
 
             List<ProviderConfig> configs = new ArrayList<>();
 
-            // 直接使用 ProviderConfig，只需设置 id 和 name（如果未设置）
+            // 直接使用 ProviderConfig，设置 id/name 并验证必填参数
             for (Map.Entry<String, ProviderConfig> entry : providers.entrySet()) {
                 String providerId = entry.getKey();
                 ProviderConfig config = entry.getValue();
-
-                // 设置 id（如果未设置）
-                if (config.getId() == null || config.getId().isEmpty()) {
-                    config.setId(providerId);
-                }
-
-                // 设置 name（如果未设置，使用 id）
-                if (config.getName() == null || config.getName().isEmpty()) {
-                    config.setName(providerId);
+                // 验证必填参数
+                if (!config.isValid()) {
+                    log.warn("ProviderConfigurationInvalid: id={}, 必填参数缺失（type, baseUrl, apiKey）", providerId);
+                    continue; // 跳过无效配置
                 }
 
                 configs.add(config);

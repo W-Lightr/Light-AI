@@ -103,19 +103,8 @@ public class AIEngineFactory {
     private ChatModel createOpenAiCompatibleModel(ProviderConfig config) {
         // 创建OpenAiApi实例，配置API Key和Base URL
         OpenAiApi.Builder apiBuilder = OpenAiApi.builder();
-
-        // 设置API Key（必需）
-        if (config.getApiKey() != null && !config.getApiKey().isBlank()) {
-            apiBuilder.apiKey(new SimpleApiKey(config.getApiKey()));
-        } else {
-            throw new IllegalArgumentException("API Key is required for provider: " + config.getId());
-        }
-        // 设置Base URL（必须）
-        if (config.getBaseUrl() != null && !config.getBaseUrl().isBlank()) {
-            apiBuilder.baseUrl(config.getBaseUrl());
-        }else {
-            throw new IllegalArgumentException("Base URL is required for provider: " + config.getId());
-        }
+        apiBuilder.apiKey(new SimpleApiKey(config.getApiKey()));
+        apiBuilder.baseUrl(config.getBaseUrl());
         //completionsPath
         if (config.getCompletionsPath() != null && !config.getCompletionsPath().isBlank()) {
             apiBuilder.completionsPath(config.getCompletionsPath());
@@ -181,18 +170,8 @@ public class AIEngineFactory {
     private ChatModel createZhipuCompatibleModel(ProviderConfig config) {
         // 创建ZhiPuAiApi实例，配置API Key
         ZhiPuAiApi.Builder apiBuilder = ZhiPuAiApi.builder();
-
-        // 设置API Key（必需）
-        if (config.getApiKey() != null && !config.getApiKey().isBlank()) {
-            apiBuilder.apiKey(config.getApiKey());
-        } else {
-            throw new IllegalArgumentException("API Key is required for provider: " + config.getId());
-        }
-
-        // 设置Base URL（可选，智谱AI有默认值）
-        if (config.getBaseUrl() != null && !config.getBaseUrl().isBlank()) {
-            apiBuilder.baseUrl(config.getBaseUrl());
-        }
+        apiBuilder.apiKey(config.getApiKey());
+        apiBuilder.baseUrl(config.getBaseUrl());
         //completionsPath
         if (config.getCompletionsPath() != null && !config.getCompletionsPath().isBlank()) {
             apiBuilder.completionsPath(config.getCompletionsPath());

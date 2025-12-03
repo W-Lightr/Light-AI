@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -47,9 +48,21 @@ public class JsonConfigSource implements ProviderConfigSource {
             );
 
             List<ProviderConfig> providers = config.getProviders();
-            log.debug("SuccessfullyLoadedFromJSON {} ProviderConfiguration", providers.size());
 
-            return providers;
+            // 验证并过滤无效配置
+            List<ProviderConfig> validProviders = new ArrayList<>();
+            for (ProviderConfig provider : providers) {
+                if (!provider.isValid()) {
+                    log.warn("ProviderConfigurationInvalid: id={}, 必填参数缺失（id, type, baseUrl, apiKey）",
+                            provider.getId());
+                    continue; // 跳过无效配置
+                }
+                validProviders.add(provider);
+            }
+
+            log.debug("SuccessfullyLoadedFromJSON {} ProviderConfiguration", validProviders.size());
+
+            return validProviders;
         } catch (Exception e) {
             log.error("FailedToLoadJSONConfiguration: {}", configPath, e);
             return Collections.emptyList();
