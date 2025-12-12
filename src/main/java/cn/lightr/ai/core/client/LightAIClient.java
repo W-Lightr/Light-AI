@@ -105,6 +105,7 @@ public class LightAIClient {
                     .model(request.getModel()!=null ? request.getModel() : config.getModel())
                     .temperature(request.getTemperature())
                     .maxTokens(request.getMaxTokens())
+                    .extra(request.getExtra())
                     .stream(true)
                     .tools(request.getTools())
                     .build();
@@ -130,6 +131,7 @@ public class LightAIClient {
                 .temperature(context.getTemperature())
                 .maxTokens(context.getMaxTokens())
                 .tools(context.getTools())
+                .extraParams(context.getExtra())
                 .stream(context.getStream())
                 .build();
     }
