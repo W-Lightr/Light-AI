@@ -1,5 +1,6 @@
 package cn.lightr.ai.core.message;
 
+import cn.lightr.ai.core.constants.StringConstants;
 import cn.lightr.ai.core.tool.ToolCall;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -240,7 +241,7 @@ public class ChatMessage {
         Choice choice = Choice.builder()
                 .index(0)
                 .message(message)
-                .finishReason(finishReason != null ? finishReason : "stop")
+                .finishReason(finishReason != null ? finishReason : StringConstants.FinishReason.STOP)
                 .build();
 
         // 构建 Usage

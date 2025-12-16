@@ -110,19 +110,22 @@ public class SpringAIEngine implements AIEngine {
                         var output = result.getOutput();
                         String delta = output.getText();
 
-                        // 跳过空内容
-                        if (delta == null || delta.isEmpty()) {
-                            return Flux.empty();
-                        }
-
                         // 检查是否有推理内容（o1/o3 模型）
                         Object metadata = output.getMetadata();
                         String reasoning = extractReasoning(metadata);
 
+                        // 如果既没有内容也没有推理，跳过
+                        boolean hasContent = delta != null && !delta.isEmpty();
+                        boolean hasReasoning = reasoning != null && !reasoning.isEmpty();
+
+                        if (!hasContent && !hasReasoning) {
+                            return Flux.empty();
+                        }
+
                         int index = chunkIndex.getAndIncrement();
 
                         // 如果有推理内容，先返回推理块
-                        if (reasoning != null && !reasoning.isEmpty()) {
+                        if (hasReasoning) {
                             StreamChunk reasoningChunk = StreamChunk.reasoning(
                                 streamId,
                                 modelName,
@@ -130,17 +133,21 @@ public class SpringAIEngine implements AIEngine {
                                 index
                             );
 
-                            // 再返回内容块
-                            StreamChunk contentChunk = StreamChunk.content(
-                                streamId,
-                                modelName,
-                                delta,
-                                chunkIndex.getAndIncrement()
-                            );
-
-                            return Flux.just(reasoningChunk, contentChunk);
+                            // 如果也有内容，再返回内容块
+                            if (hasContent) {
+                                StreamChunk contentChunk = StreamChunk.content(
+                                    streamId,
+                                    modelName,
+                                    delta,
+                                    chunkIndex.getAndIncrement()
+                                );
+                                return Flux.just(reasoningChunk, contentChunk);
+                            } else {
+                                // 只有推理内容
+                                return Flux.just(reasoningChunk);
+                            }
                         } else {
-                            // 只返回内容块
+                            // 只有内容块
                             return Flux.just(
                                 StreamChunk.content(streamId, modelName, delta, index)
                             );
@@ -175,7 +182,7 @@ public class SpringAIEngine implements AIEngine {
         if (metadata instanceof java.util.Map) {
             @SuppressWarnings("unchecked")
             var metadataMap = (java.util.Map<String, Object>) metadata;
-            Object reasoningObj = metadataMap.get("reasoning");
+            Object reasoningObj = metadataMap.get("reasoningContent");
             if (reasoningObj != null) {
                 return reasoningObj.toString();
             }

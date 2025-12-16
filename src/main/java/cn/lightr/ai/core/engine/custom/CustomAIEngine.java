@@ -1,5 +1,6 @@
 package cn.lightr.ai.core.engine.custom;
 
+import cn.lightr.ai.core.constants.StringConstants;
 import cn.lightr.ai.core.engine.AIEngine;
 import cn.lightr.ai.core.engine.EngineChatRequest;
 import cn.lightr.ai.core.message.ChatMessage;
@@ -80,9 +81,9 @@ public class CustomAIEngine implements AIEngine {
                 ChatMessage response = ChatMessage.createResponse(
                         messageId,
                         modelName,
-                        "assistant",
+                        MessageRole.ASSISTANT.getValue(),
                         responseContent,
-                        "stop",
+                        StringConstants.FinishReason.STOP,
                         null  // 如果你的API返回了usage信息，可以在这里设置
                 );
 
@@ -211,7 +212,7 @@ public class CustomAIEngine implements AIEngine {
                 tuple.getT1().intValue()  // index
             ))
             .concatWith(Flux.just(
-                StreamChunk.done(streamId, modelName, "stop", null)
+                StreamChunk.done(streamId, modelName, StringConstants.FinishReason.STOP, null)
             ));
     }
 }

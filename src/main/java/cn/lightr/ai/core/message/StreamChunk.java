@@ -1,5 +1,7 @@
 package cn.lightr.ai.core.message;
 
+import cn.lightr.ai.core.constants.StringConstants;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
@@ -90,6 +92,7 @@ public class StreamChunk {
          * 日志概率（可选）
          * OpenAI: logprobs
          */
+        @JsonInclude(JsonInclude.Include.ALWAYS)
         private Object logprobs;
 
         /**
@@ -97,6 +100,7 @@ public class StreamChunk {
          * OpenAI: finish_reason (stop, length, content_filter, tool_calls, null)
          */
         @JsonProperty("finish_reason")
+        @JsonInclude(JsonInclude.Include.ALWAYS)
         private String finishReason;
     }
 
@@ -119,6 +123,7 @@ public class StreamChunk {
          * 内容增量
          * OpenAI: content
          */
+        @JsonInclude(JsonInclude.Include.ALWAYS)
         private String content;
 
         /**
@@ -129,10 +134,11 @@ public class StreamChunk {
         private List<ToolCall> toolCalls;
 
         /**
-         * 推理内容（o1/o3 模型）
-         * 扩展字段，兼容 OpenAI o1 系列
+         * 推理内容
          */
-        private String reasoning;
+        @JsonInclude(JsonInclude.Include.ALWAYS)
+        @JsonProperty("reasoning_content")
+        private String reasoningContent;
 
         /**
          * 函数调用（已废弃，用 tool_calls 代替）
@@ -278,7 +284,7 @@ public class StreamChunk {
                         Choice.builder()
                                 .index(index != null ? index : 0)
                                 .delta(Delta.builder()
-                                        .reasoning(reasoning)
+                                        .reasoningContent(reasoning)
                                         .build())
                                 .build()
                 ))
@@ -298,7 +304,7 @@ public class StreamChunk {
                         Choice.builder()
                                 .index(0)
                                 .delta(Delta.builder().build())
-                                .finishReason(finishReason != null ? finishReason : "stop")
+                                .finishReason(finishReason != null ? finishReason : StringConstants.FinishReason.STOP)
                                 .build()
                 ))
                 .usage(usage)
@@ -318,7 +324,7 @@ public class StreamChunk {
                         Choice.builder()
                                 .index(0)
                                 .delta(Delta.builder()
-                                        .role(role != null ? role : "assistant")
+                                        .role(role != null ? role : MessageRole.ASSISTANT.getValue())
                                         .build())
                                 .build()
                 ))
@@ -330,6 +336,7 @@ public class StreamChunk {
     /**
      * 是否有内容
      */
+    @JsonIgnore
     public boolean hasContent() {
         if (choices == null || choices.isEmpty()) {
             return false;
@@ -339,12 +346,13 @@ public class StreamChunk {
             return false;
         }
         return (delta.getContent() != null && !delta.getContent().isEmpty()) ||
-               (delta.getReasoning() != null && !delta.getReasoning().isEmpty());
+               (delta.getReasoningContent() != null && !delta.getReasoningContent().isEmpty());
     }
 
     /**
      * 获取内容
      */
+    @JsonIgnore
     public String getContent() {
         if (choices == null || choices.isEmpty()) {
             return null;
@@ -356,17 +364,19 @@ public class StreamChunk {
     /**
      * 获取推理内容
      */
+    @JsonIgnore
     public String getReasoning() {
         if (choices == null || choices.isEmpty()) {
             return null;
         }
         Delta delta = choices.get(0).getDelta();
-        return delta != null ? delta.getReasoning() : null;
+        return delta != null ? delta.getReasoningContent() : null;
     }
 
     /**
      * 获取完成原因
      */
+    @JsonIgnore
     public String getFinishReason() {
         if (choices == null || choices.isEmpty()) {
             return null;
@@ -377,6 +387,7 @@ public class StreamChunk {
     /**
      * 是否为最后一块
      */
+    @JsonIgnore
     public boolean isLast() {
         String finishReason = getFinishReason();
         return finishReason != null && !finishReason.isEmpty();
@@ -385,6 +396,7 @@ public class StreamChunk {
     /**
      * 是否为推理块
      */
+    @JsonIgnore
     public boolean isReasoningBlock() {
         String reasoning = getReasoning();
         return reasoning != null && !reasoning.isEmpty();
