@@ -87,5 +87,15 @@ public class EngineChatRequest {
     /**
      * 额外参数 (引擎特定的参数)
      */
-    private Map<String, Object> extraParams;
+    private Map<String, Object> extraArgs;
+
+    /**
+     * 额外参数 (引擎特定的参数)
+     */
+    private Map<String, Object> extraBody;
+    /**
+     * 是否思考
+     */
+    @Builder.Default
+    private Boolean thinking = false;
 }

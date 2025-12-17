@@ -55,6 +55,11 @@ public class MiddlewareContext {
     private Boolean stream = false;
 
     /**
+     * 是否思考
+     */
+    private Boolean thinking;
+
+    /**
      * 工具列表
      */
     private List<ToolDefinition> tools;
@@ -63,16 +68,22 @@ public class MiddlewareContext {
      * 额外参数
      */
     @Builder.Default
-    private Map<String, Object> extra = new HashMap<>();
+    private Map<String, Object> extraBody = new HashMap<>();
+
+    /**
+     * 额外参数 自定义
+     */
+    @Builder.Default
+    private Map<String, Object> extraArgs = new HashMap<>();
 
     /**
      * 添加额外参数
      */
     public void putExtra(String key, Object value) {
-        if (extra == null) {
-            extra = new HashMap<>();
+        if (extraBody == null) {
+            extraBody = new HashMap<>();
         }
-        extra.put(key, value);
+        extraBody.put(key, value);
     }
 
     /**
@@ -80,6 +91,6 @@ public class MiddlewareContext {
      */
     @SuppressWarnings("unchecked")
     public <T> T getExtra(String key) {
-        return extra != null ? (T) extra.get(key) : null;
+        return extraBody != null ? (T) extraBody.get(key) : null;
     }
 }

@@ -83,7 +83,16 @@ public class ChatRequest {
     private String toolChoice;
 
     /**
-     * 额外参数
+     * 是否思考
      */
-    private Map<String, Object> extra;
+    private Boolean thinking;
+
+    /**
+     * 额外参数body
+     */
+    private Map<String, Object> extraBody;
+    /**
+     * 额外参数 引擎自定义
+     */
+    private Map<String, Object> extraArgs;
 }

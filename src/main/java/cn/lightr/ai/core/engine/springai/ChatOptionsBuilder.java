@@ -1,5 +1,6 @@
 package cn.lightr.ai.core.engine.springai;
 
+import cn.lightr.ai.core.constants.ReasoningConstants;
 import cn.lightr.ai.core.engine.EngineChatRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
@@ -8,6 +9,7 @@ import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.zhipuai.ZhiPuAiChatModel;
 import org.springframework.ai.zhipuai.ZhiPuAiChatOptions;
+import org.springframework.ai.zhipuai.api.ZhiPuAiApi;
 
 /**
  * ChatOptions构建器
@@ -97,9 +99,45 @@ public class ChatOptionsBuilder {
             builder.user(request.getUser());
         }
 
+        // 思考参数（OpenAI o1/o3 模型）
+        if (Boolean.TRUE.equals(request.getThinking())) {
+            // 设置默认推理努力程度为 medium
+            // 从 extraBody 中读取自定义值（如果存在）
+            String reasoningEffort = ReasoningConstants.OpenAI.EFFORT_MEDIUM;;
+            //spring ai 1.1.2 不支持
+            // String reasoningSummary = ReasoningConstants.OpenAI.SUMMARY_CONCISE;
+
+            if (request.getExtraBody() != null && !request.getExtraBody().isEmpty()) {
+                // 读取 reasoning_effort
+                Object effortObj = request.getExtraArgs().get(ReasoningConstants.OpenAI.REASONING_EFFORT);
+                if (effortObj instanceof String) {
+                    String effort = (String) effortObj;
+                    if (ReasoningConstants.OpenAI.isValidEffort(effort)) {
+                        reasoningEffort = effort;
+                    } else {
+                        log.warn("无效的 reasoning_effort 值: {}, 使用默认值: {}", effort, reasoningEffort);
+                    }
+                }
+
+                // 读取 reasoning_summary（可选）
+                // Object summaryObj = request.getExtraArgs().get(ReasoningConstants.OpenAI.REASONING_SUMMARY);
+                // if (summaryObj instanceof String) {
+                //     String summary = (String) summaryObj;
+                //     if (ReasoningConstants.OpenAI.isValidSummary(summary)) {
+                //         reasoningSummary = summary;
+                //     } else {
+                //         log.warn("无效的 reasoning_summary 值: {}", summary);
+                //     }
+                // }
+            }
+
+            // 设置推理努力程度
+            builder.reasoningEffort(reasoningEffort);
+        }
+
         // 额外参数
-        if (request.getExtraParams() != null && !request.getExtraParams().isEmpty()) {
-            builder.extraBody(request.getExtraParams());
+        if (request.getExtraBody() != null && !request.getExtraBody().isEmpty()) {
+            builder.extraBody(request.getExtraBody());
         }
         return builder.build();
     }
@@ -139,15 +177,20 @@ public class ChatOptionsBuilder {
         if (request.getUser() != null) {
             builder.user(request.getUser());
         }
+        //思考
+        if (request.getThinking() != null) {
+            builder.thinking(request.getThinking()? ZhiPuAiApi.ChatCompletionRequest.Thinking.enabled(): ZhiPuAiApi.ChatCompletionRequest.Thinking.disabled());
+        }
+        builder.thinking(Boolean.TRUE.equals(request.getThinking()) ? ZhiPuAiApi.ChatCompletionRequest.Thinking.enabled(): ZhiPuAiApi.ChatCompletionRequest.Thinking.disabled());
 
         // 额外参数
-        if (request.getExtraParams() != null && !request.getExtraParams().isEmpty()) {
+        if (request.getExtraBody() != null && !request.getExtraBody().isEmpty()) {
             // 智谱AI特有参数
-            if (request.getExtraParams().containsKey("requestId")) {
-                builder.requestId((String) request.getExtraParams().get("requestId"));
+            if (request.getExtraBody().containsKey("requestId")) {
+                builder.requestId((String) request.getExtraBody().get("requestId"));
             }
-            if (request.getExtraParams().containsKey("doSample")) {
-                Object doSample = request.getExtraParams().get("doSample");
+            if (request.getExtraBody().containsKey("doSample")) {
+                Object doSample = request.getExtraBody().get("doSample");
                 if (doSample instanceof Boolean) {
                     builder.doSample((Boolean) doSample);
                 }

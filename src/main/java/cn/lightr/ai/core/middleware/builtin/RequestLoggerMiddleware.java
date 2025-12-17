@@ -69,7 +69,7 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
                         .responseTime(responseTime)
                         .duration(responseTime - requestTime)
                         .success(true)
-                        .extraParams(buildExtraParams(context))
+                        .extraBody(buildExtraBody(context)).extraArgs(context.getExtraArgs())
                         .build();
 
                     // 调用用户实现的日志记录器
@@ -96,7 +96,7 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
                         .duration(responseTime - requestTime)
                         .success(false)
                         .errorMessage(error.getMessage())
-                        .extraParams(buildExtraParams(context))
+                        .extraBody(buildExtraBody(context)).extraArgs(context.getExtraArgs())
                         .build();
 
                     // 调用用户实现的日志记录器
@@ -155,7 +155,7 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
                         .reasoningChunks(reasoningChunkCount[0])
                         .totalLength(fullContent.length() + fullReasoning.length())
                         .success(true)
-                        .extraParams(buildExtraParams(context))
+                        .extraBody(buildExtraBody(context)).extraArgs(context.getExtraArgs())
                         .build();
 
                     // 调用用户实现的日志记录器
@@ -187,7 +187,7 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
                         .totalLength(fullContent.length() + fullReasoning.length())
                         .success(false)
                         .errorMessage(error.getMessage())
-                        .extraParams(buildExtraParams(context))
+                        .extraBody(buildExtraBody(context)).extraArgs(context.getExtraArgs())
                         .build();
 
                     // 调用用户实现的日志记录器
@@ -210,7 +210,7 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
     /**
      * 构建额外参数
      */
-    private Map<String, Object> buildExtraParams(MiddlewareContext context) {
+    private Map<String, Object> buildExtraBody(MiddlewareContext context) {
         Map<String, Object> params = new HashMap<>();
         if (context.getTemperature() != null) {
             params.put("temperature", context.getTemperature());
@@ -221,8 +221,8 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
         if (context.getStream() != null) {
             params.put("stream", context.getStream());
         }
-        if (context.getExtra() != null) {
-            params.putAll(context.getExtra());
+        if (context.getExtraBody() != null) {
+            params.putAll(context.getExtraBody());
         }
         return params;
     }
@@ -244,7 +244,13 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
         private long duration;
         private boolean success;
         private String errorMessage;
-        private Map<String, Object> extraParams;
+        private Map<String, Object> extraBody;
+        private Map<String, Object> extraArgs;
+
+        @Override
+        public Map<String, Object> getExtraParams() {
+            return extraBody;
+        }
     }
 
     /**
@@ -269,7 +275,13 @@ public class RequestLoggerMiddleware implements Middleware<ChatMessage>, StreamM
         private long totalLength;
         private boolean success;
         private String errorMessage;
-        private Map<String, Object> extraParams;
+        private Map<String, Object> extraArgs;
+        private Map<String, Object> extraBody;
+
+        @Override
+        public Map<String, Object> getExtraParams() {
+            return extraBody;
+        }
     }
 
     /**

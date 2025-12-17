@@ -66,6 +66,8 @@ public class LightAIClient {
                     .model(request.getModel())
                     .temperature(request.getTemperature())
                     .maxTokens(request.getMaxTokens())
+                    .extraBody(request.getExtraBody())
+                    .extraArgs(request.getExtraArgs())
                     .stream(false)
                     .tools(request.getTools())
                     .build();
@@ -105,8 +107,10 @@ public class LightAIClient {
                     .model(request.getModel()!=null ? request.getModel() : config.getModel())
                     .temperature(request.getTemperature())
                     .maxTokens(request.getMaxTokens())
-                    .extra(request.getExtra())
+                    .extraBody(request.getExtraBody())
+                    .extraArgs(request.getExtraArgs())
                     .stream(true)
+                    .thinking(request.getThinking())
                     .tools(request.getTools())
                     .build();
 
@@ -131,7 +135,9 @@ public class LightAIClient {
                 .temperature(context.getTemperature())
                 .maxTokens(context.getMaxTokens())
                 .tools(context.getTools())
-                .extraParams(context.getExtra())
+                .extraArgs(context.getExtraArgs())
+                .extraBody(context.getExtraBody())
+                .thinking(context.getThinking())
                 .stream(context.getStream())
                 .build();
     }
