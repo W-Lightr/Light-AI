@@ -315,14 +315,6 @@ public Mono<String> chatWithFallback(String message) {
 
 详细的错误处理指南请查看：[错误处理指南](note/ERROR_HANDLING_GUIDE.md)
 
-## 文档
-
-- [完整配置指南](note/CONFIGURATION_GUIDE.md)
-- [错误处理指南](note/ERROR_HANDLING_GUIDE.md)
-- [架构设计](note/ARCHITECTURE_OVERVIEW.md)
-- [Spring Boot Starter开发指南](note/SPRING_BOOT_STARTER_GUIDE.md)
-- [POM文件说明](note/POM_EXPLANATION.md)
-
 ## 技术栈
 
 - Spring Boot 3.x
@@ -331,15 +323,3 @@ public Mono<String> chatWithFallback(String message) {
 - Jackson (JSON处理)
 - Lombok
 
-## 许可证
-
-MIT License
-
-## 贡献
-
-欢迎提交 Issue 和 Pull Request！
-
-## 联系方式
-
-- Author: Lightr
-- Email: your-email@example.com
