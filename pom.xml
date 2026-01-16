@@ -12,6 +12,7 @@
     <modules>
         <module>light-ai-core</module>
         <module>light-ai-dependencies</module>
+        <module>light-ai-mcp</module>
     </modules>
     <properties>
         <java.version>17</java.version>
