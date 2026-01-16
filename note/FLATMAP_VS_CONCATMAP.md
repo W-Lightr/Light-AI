@@ -2,7 +2,7 @@
 
 ## 问题发现
 
-在 [`SpringAIEngine.java:99`](../src/main/java/cn/lightr/ai/core/engine/springai/SpringAIEngine.java:99) 中，最初使用了 `flatMap()` 来处理流式 ChatResponse：
+在 [`SpringAIEngine.java:99`](../light-ai-core/src/main/java/cn/lightr/ai/core/engine/springai/SpringAIEngine.java:99) 中，最初使用了 `flatMap()` 来处理流式 ChatResponse：
 
 ```java
 return chatClient.prompt(prompt).stream().chatResponse()

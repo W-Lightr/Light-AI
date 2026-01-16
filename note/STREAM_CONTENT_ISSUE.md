@@ -20,7 +20,7 @@ ChatResponse 4: { content: "界" }
 
 ### 当前代码的问题
 
-在 [`SpringAIEngine.java:100-163`](../src/main/java/cn/lightr/ai/core/engine/springai/SpringAIEngine.java:100) 中：
+在 [`SpringAIEngine.java:100-163`](../light-ai-core/src/main/java/cn/lightr/ai/core/engine/springai/SpringAIEngine.java:100) 中：
 
 ```java
 return chatClient.prompt(prompt).stream().chatResponse()

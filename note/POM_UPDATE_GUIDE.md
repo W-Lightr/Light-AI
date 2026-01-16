@@ -7,8 +7,8 @@
 ### 1. ❌ Reactor Core (响应式编程)
 **使用位置:**
 - `Mono<T>` 和 `Flux<T>` 在多个服务类中使用
-- [`FlexibleAIClient.java`](../src/main/java/cn/lightr/ai/core/client/FlexibleAIClient.java)
-- [`MiddlewareChain.java`](../src/main/java/cn/lightr/ai/core/middleware/MiddlewareChain.java)
+- [`FlexibleAIClient.java`](../light-ai-core/src/main/java/cn/lightr/ai/core/client/FlexibleAIClient.java)
+- [`MiddlewareChain.java`](../light-ai-core/src/main/java/cn/lightr/ai/core/middleware/MiddlewareChain.java)
 - [`KnowledgeService.java`](../src/main/java/cn/lightr/ai/knowledge/KnowledgeService.java)
 - [`McpService.java`](../src/main/java/cn/lightr/ai/mcp/McpService.java)
 
