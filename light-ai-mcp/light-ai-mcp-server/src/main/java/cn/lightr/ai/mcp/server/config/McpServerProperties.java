@@ -1,16 +1,20 @@
 package cn.lightr.ai.mcp.server.config;
 
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
  * MCP服务器配置属性
+ * 参考Spring AI官方配置结构
  *
  * @author Lightr
  */
-@ConfigurationProperties(prefix = "lightr.ai.mcp")
+@AutoConfiguration
+@ConfigurationProperties(prefix = "lightr.ai.mcp.server")
 public class McpServerProperties {
 
     /**
@@ -19,24 +23,39 @@ public class McpServerProperties {
     private boolean enabled = true;
 
     /**
-     * 传输类型: sse, stdio, http
+     * 服务器模式: SYNC（同步）, ASYNC（异步）
      */
-    private TransportType transportType = TransportType.SSE;
+    private ServerMode mode = ServerMode.SYNC;
 
     /**
-     * 服务器信息配置
+     * 传输类型: SSE, STATELESS, STREAMABLE, STDIO
      */
-    private ServerInfo serverInfo = new ServerInfo();
+    private TransportType transport = TransportType.SSE;
+
+    /**
+     * 服务器名称
+     */
+    private String name = "MCP Server";
+
+    /**
+     * 服务器版本
+     */
+    private String version = "1.0.0";
 
     /**
      * SSE传输配置
      */
-    private SseConfig sse = new SseConfig();
+    private SseProperties sse = new SseProperties();
 
     /**
-     * HTTP传输配置
+     * Streamable HTTP传输配置
      */
-    private HttpConfig http = new HttpConfig();
+    private StreamableHttpProperties streamableHttp = new StreamableHttpProperties();
+
+    /**
+     * Stateless HTTP传输配置
+     */
+    private StatelessProperties stateless = new StatelessProperties();
 
     /**
      * 服务器能力配置
@@ -44,10 +63,13 @@ public class McpServerProperties {
     private Capabilities capabilities = new Capabilities();
 
     /**
-     * 多个MCP服务配置
+     * 多服务器配置
+     * key: 服务器ID
+     * value: 服务器配置
      */
-    private Map<String, McpServerConfig> servers = new HashMap<>();
+    private Map<String, ServerConfig> servers = new HashMap<>();
 
+    // Getters and Setters
     public boolean isEnabled() {
         return enabled;
     }
@@ -56,36 +78,60 @@ public class McpServerProperties {
         this.enabled = enabled;
     }
 
-    public TransportType getTransportType() {
-        return transportType;
+    public ServerMode getMode() {
+        return mode;
     }
 
-    public void setTransportType(TransportType transportType) {
-        this.transportType = transportType;
+    public void setMode(ServerMode mode) {
+        this.mode = mode;
     }
 
-    public ServerInfo getServerInfo() {
-        return serverInfo;
+    public TransportType getTransport() {
+        return transport;
     }
 
-    public void setServerInfo(ServerInfo serverInfo) {
-        this.serverInfo = serverInfo;
+    public void setTransport(TransportType transport) {
+        this.transport = transport;
     }
 
-    public SseConfig getSse() {
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public String getVersion() {
+        return version;
+    }
+
+    public void setVersion(String version) {
+        this.version = version;
+    }
+
+    public SseProperties getSse() {
         return sse;
     }
 
-    public void setSse(SseConfig sse) {
+    public void setSse(SseProperties sse) {
         this.sse = sse;
     }
 
-    public HttpConfig getHttp() {
-        return http;
+    public StreamableHttpProperties getStreamableHttp() {
+        return streamableHttp;
     }
 
-    public void setHttp(HttpConfig http) {
-        this.http = http;
+    public void setStreamableHttp(StreamableHttpProperties streamableHttp) {
+        this.streamableHttp = streamableHttp;
+    }
+
+    public StatelessProperties getStateless() {
+        return stateless;
+    }
+
+    public void setStateless(StatelessProperties stateless) {
+        this.stateless = stateless;
     }
 
     public Capabilities getCapabilities() {
@@ -96,29 +142,132 @@ public class McpServerProperties {
         this.capabilities = capabilities;
     }
 
-    public Map<String, McpServerConfig> getServers() {
+    public Map<String, ServerConfig> getServers() {
         return servers;
     }
 
-    public void setServers(Map<String, McpServerConfig> servers) {
+    public void setServers(Map<String, ServerConfig> servers) {
         this.servers = servers;
+    }
+
+    /**
+     * 服务器模式枚举
+     */
+    public enum ServerMode {
+        /**
+         * 同步模式 - 使用 McpSyncServer
+         */
+        SYNC,
+
+        /**
+         * 异步模式 - 使用 McpAsyncServer
+         */
+        ASYNC
     }
 
     /**
      * 传输类型枚举
      */
     public enum TransportType {
+        /**
+         * Server-Sent Events (SSE) 传输
+         */
         SSE,
-        STDIO,
-        HTTP
+
+        /**
+         * Stateless HTTP 传输
+         */
+        STATELESS,
+
+        /**
+         * Streamable HTTP 传输
+         */
+        STREAMABLE,
+
+        /**
+         * Standard I/O 传输
+         */
+        STDIO
     }
 
     /**
-     * 服务器信息
+     * 单个服务器配置
      */
-    public static class ServerInfo {
-        private String name = "MCP Server";
+    public static class ServerConfig {
+        /**
+         * 是否启用此服务器
+         */
+        private boolean enabled = true;
+
+        /**
+         * 服务器模式
+         */
+        private ServerMode mode = ServerMode.SYNC;
+
+        /**
+         * 传输类型
+         */
+        private TransportType transport = TransportType.SSE;
+
+        /**
+         * 服务器名称
+         */
+        private String name;
+
+        /**
+         * 服务器版本
+         */
         private String version = "1.0.0";
+
+        /**
+         * SSE传输配置
+         */
+        private SseProperties sse;
+
+        /**
+         * Streamable HTTP传输配置
+         */
+        private StreamableHttpProperties streamableHttp;
+
+        /**
+         * Stateless HTTP传输配置
+         */
+        private StatelessProperties stateless;
+
+        /**
+         * 服务器能力配置
+         */
+        private Capabilities capabilities;
+
+        /**
+         * 工具类列表（完全限定类名）
+         */
+        private String[] toolClasses;
+
+        // Getters and Setters
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public ServerMode getMode() {
+            return mode;
+        }
+
+        public void setMode(ServerMode mode) {
+            this.mode = mode;
+        }
+
+        public TransportType getTransport() {
+            return transport;
+        }
+
+        public void setTransport(TransportType transport) {
+            this.transport = transport;
+        }
 
         public String getName() {
             return name;
@@ -135,53 +284,167 @@ public class McpServerProperties {
         public void setVersion(String version) {
             this.version = version;
         }
+
+        public SseProperties getSse() {
+            return sse;
+        }
+
+        public void setSse(SseProperties sse) {
+            this.sse = sse;
+        }
+
+        public StreamableHttpProperties getStreamableHttp() {
+            return streamableHttp;
+        }
+
+        public void setStreamableHttp(StreamableHttpProperties streamableHttp) {
+            this.streamableHttp = streamableHttp;
+        }
+
+        public StatelessProperties getStateless() {
+            return stateless;
+        }
+
+        public void setStateless(StatelessProperties stateless) {
+            this.stateless = stateless;
+        }
+
+        public Capabilities getCapabilities() {
+            return capabilities;
+        }
+
+        public void setCapabilities(Capabilities capabilities) {
+            this.capabilities = capabilities;
+        }
+
+        public String[] getToolClasses() {
+            return toolClasses;
+        }
+
+        public void setToolClasses(String[] toolClasses) {
+            this.toolClasses = toolClasses;
+        }
     }
 
     /**
-     * SSE配置
+     * SSE传输配置
+     * 对应 McpServerSseWebMvcAutoConfiguration
      */
-    public static class SseConfig {
-        private String messageEndpoint = "/mcp/message";
-        private String basePath = "/mcp";
+    public static class SseProperties {
+        /**
+         * 基础URL
+         */
+        private String baseUrl = "";
 
-        public String getMessageEndpoint() {
-            return messageEndpoint;
+        /**
+         * SSE端点路径
+         */
+        private String sseEndpoint = "/mcp/sse";
+
+        /**
+         * 消息端点路径
+         */
+        private String sseMessageEndpoint = "/mcp/message";
+
+        /**
+         * 保持连接间隔
+         */
+        private Duration keepAliveInterval = Duration.ofSeconds(30);
+
+        public String getBaseUrl() {
+            return baseUrl;
         }
 
-        public void setMessageEndpoint(String messageEndpoint) {
-            this.messageEndpoint = messageEndpoint;
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
         }
 
-        public String getBasePath() {
-            return basePath;
+        public String getSseEndpoint() {
+            return sseEndpoint;
         }
 
-        public void setBasePath(String basePath) {
-            this.basePath = basePath;
+        public void setSseEndpoint(String sseEndpoint) {
+            this.sseEndpoint = sseEndpoint;
+        }
+
+        public String getSseMessageEndpoint() {
+            return sseMessageEndpoint;
+        }
+
+        public void setSseMessageEndpoint(String sseMessageEndpoint) {
+            this.sseMessageEndpoint = sseMessageEndpoint;
+        }
+
+        public Duration getKeepAliveInterval() {
+            return keepAliveInterval;
+        }
+
+        public void setKeepAliveInterval(Duration keepAliveInterval) {
+            this.keepAliveInterval = keepAliveInterval;
         }
     }
 
     /**
-     * HTTP配置
+     * Streamable HTTP传输配置
+     * 对应 McpServerStreamableHttpWebMvcAutoConfiguration
      */
-    public static class HttpConfig {
-        private String endpoint = "/mcp/http";
-        private int timeout = 30000;
+    public static class StreamableHttpProperties {
+        /**
+         * MCP端点路径
+         */
+        private String mcpEndpoint = "/mcp";
 
-        public String getEndpoint() {
-            return endpoint;
+        /**
+         * 保持连接间隔
+         */
+        private Duration keepAliveInterval = Duration.ofSeconds(30);
+
+        /**
+         * 是否禁止DELETE操作
+         */
+        private boolean disallowDelete = false;
+
+        public String getMcpEndpoint() {
+            return mcpEndpoint;
         }
 
-        public void setEndpoint(String endpoint) {
-            this.endpoint = endpoint;
+        public void setMcpEndpoint(String mcpEndpoint) {
+            this.mcpEndpoint = mcpEndpoint;
         }
 
-        public int getTimeout() {
-            return timeout;
+        public Duration getKeepAliveInterval() {
+            return keepAliveInterval;
         }
 
-        public void setTimeout(int timeout) {
-            this.timeout = timeout;
+        public void setKeepAliveInterval(Duration keepAliveInterval) {
+            this.keepAliveInterval = keepAliveInterval;
+        }
+
+        public boolean isDisallowDelete() {
+            return disallowDelete;
+        }
+
+        public void setDisallowDelete(boolean disallowDelete) {
+            this.disallowDelete = disallowDelete;
+        }
+    }
+
+    /**
+     * Stateless HTTP传输配置
+     * 对应 McpServerStatelessWebMvcAutoConfiguration
+     */
+    public static class StatelessProperties {
+        /**
+         * MCP端点路径
+         */
+        private String mcpEndpoint = "/mcp";
+
+        public String getMcpEndpoint() {
+            return mcpEndpoint;
+        }
+
+        public void setMcpEndpoint(String mcpEndpoint) {
+            this.mcpEndpoint = mcpEndpoint;
         }
     }
 
@@ -189,9 +452,24 @@ public class McpServerProperties {
      * 服务器能力配置
      */
     public static class Capabilities {
+        /**
+         * 是否支持工具调用
+         */
         private boolean tools = true;
+
+        /**
+         * 是否支持资源访问
+         */
         private boolean resources = false;
+
+        /**
+         * 是否支持提示词
+         */
         private boolean prompts = false;
+
+        /**
+         * 是否支持日志记录
+         */
         private boolean logging = true;
 
         public boolean isTools() {
@@ -224,75 +502,6 @@ public class McpServerProperties {
 
         public void setLogging(boolean logging) {
             this.logging = logging;
-        }
-    }
-
-    /**
-     * 单个MCP服务配置
-     */
-    public static class McpServerConfig {
-        private boolean enabled = true;
-        private String name;
-        private String version = "1.0.0";
-        private TransportType transportType;
-        private SseConfig sse;
-        private HttpConfig http;
-        private Capabilities capabilities;
-
-        public boolean isEnabled() {
-            return enabled;
-        }
-
-        public void setEnabled(boolean enabled) {
-            this.enabled = enabled;
-        }
-
-        public String getName() {
-            return name;
-        }
-
-        public void setName(String name) {
-            this.name = name;
-        }
-
-        public String getVersion() {
-            return version;
-        }
-
-        public void setVersion(String version) {
-            this.version = version;
-        }
-
-        public TransportType getTransportType() {
-            return transportType;
-        }
-
-        public void setTransportType(TransportType transportType) {
-            this.transportType = transportType;
-        }
-
-        public SseConfig getSse() {
-            return sse;
-        }
-
-        public void setSse(SseConfig sse) {
-            this.sse = sse;
-        }
-
-        public HttpConfig getHttp() {
-            return http;
-        }
-
-        public void setHttp(HttpConfig http) {
-            this.http = http;
-        }
-
-        public Capabilities getCapabilities() {
-            return capabilities;
-        }
-
-        public void setCapabilities(Capabilities capabilities) {
-            this.capabilities = capabilities;
         }
     }
 }
