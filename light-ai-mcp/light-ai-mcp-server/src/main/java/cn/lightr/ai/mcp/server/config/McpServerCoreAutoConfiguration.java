@@ -23,28 +23,29 @@ import org.springframework.context.annotation.Bean;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * MCP Server 核心自动配置
  * 负责创建 MCP Server 实例和扫描工具
- * 支持单服务器和多服务器模式
- * 支持同步和异步模式
+ *
+ * <p>根据 {@code lightr.ai.mcp.server.mode} 配置决定创建同步或异步服务器：
+ * <ul>
+ *   <li>{@code mode: SYNC}（默认）→ 创建 {@link McpSyncServer}</li>
+ *   <li>{@code mode: ASYNC} → 创建 {@link McpAsyncServer}</li>
+ * </ul>
  *
  * @author Lightr
  */
 @AutoConfiguration
 @EnableConfigurationProperties(McpServerProperties.class)
-@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class McpServerCoreAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(McpServerCoreAutoConfiguration.class);
 
     /**
-     * 创建 ObjectMapper Bean
-     * 用于 JSON 序列化/反序列化
+     * 创建 ObjectMapper Bean，用于 JSON 序列化/反序列化
      */
     @Bean(name = "mcpServerObjectMapper")
     @ConditionalOnMissingBean(name = "mcpServerObjectMapper")
@@ -53,57 +54,105 @@ public class McpServerCoreAutoConfiguration {
     }
 
     /**
-     * 创建 MCP Server 实例
-     * 依赖于传输提供者（由具体的传输配置类提供）
+     * 同步模式：创建 {@link McpSyncServer}
+     *
+     * <p>条件：
+     * <ul>
+     *   <li>存在 {@link McpServerTransportProvider} Bean</li>
+     *   <li>{@code mode} 为 {@code SYNC} 或未配置（默认）</li>
+     *   <li>不存在已有的 {@link McpSyncServer} Bean</li>
+     * </ul>
      */
     @Bean
     @ConditionalOnBean(McpServerTransportProvider.class)
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(McpSyncServer.class)
+    @ConditionalOnProperty(
+            prefix = "lightr.ai.mcp.server",
+            name = "mode",
+            havingValue = "SYNC",
+            matchIfMissing = true
+    )
     public McpSyncServer mcpSyncServer(
             McpServerTransportProvider transportProvider,
             McpServerProperties properties,
             ApplicationContext applicationContext) {
 
-        log.info("创建 MCP Server: {}, 版本: {}, 传输类型: {}",
-                properties.getName(),
-                properties.getVersion(),
-                properties.getTransport());
+        log.info("创建同步 MCP Server: {}, 版本: {}, 传输类型: {}",
+                properties.getName(), properties.getVersion(), properties.getTransport());
 
-        // 扫描所有工具 Bean
         List<Object> toolBeans = scanToolBeans(applicationContext);
+        logToolBeans(toolBeans);
 
-        if (toolBeans.isEmpty()) {
-            log.warn("未找到任何工具 Bean（@Tool 或 @McpTool）");
-        } else {
-            log.info("发现 {} 个工具 Bean", toolBeans.size());
-        }
-
-        // 配置服务器能力
-        McpServerProperties.Capabilities caps = properties.getCapabilities();
-        McpSchema.ServerCapabilities.Builder capabilitiesBuilder = McpSchema.ServerCapabilities.builder();
-
-        if (caps.isTools()) {
-            capabilitiesBuilder.tools(true);
-        }
-        if (caps.isResources()) {
-            capabilitiesBuilder.resources(true,true);
-        }
-        if (caps.isPrompts()) {
-            capabilitiesBuilder.prompts(true);
-        }
-        if (caps.isLogging()) {
-            capabilitiesBuilder.logging();
-        }
-
-        // 创建 MCP Server
         McpSyncServer server = McpServer.sync(transportProvider)
                 .serverInfo(properties.getName(), properties.getVersion())
-                .capabilities(capabilitiesBuilder.build())
+                .capabilities(buildCapabilities(properties))
                 .tools(McpToolUtils.toSyncToolSpecifications(ToolCallbacks.from(toolBeans.toArray())))
                 .build();
 
-        log.info("MCP Server 创建成功");
+        log.info("同步 MCP Server 创建成功");
         return server;
+    }
+
+    /**
+     * 异步模式：创建 {@link McpAsyncServer}
+     *
+     * <p>条件：
+     * <ul>
+     *   <li>存在 {@link McpServerTransportProvider} Bean</li>
+     *   <li>{@code mode} 显式配置为 {@code ASYNC}</li>
+     *   <li>不存在已有的 {@link McpAsyncServer} Bean</li>
+     * </ul>
+     */
+    @Bean
+    @ConditionalOnBean(McpServerTransportProvider.class)
+    @ConditionalOnMissingBean(McpAsyncServer.class)
+    @ConditionalOnProperty(
+            prefix = "lightr.ai.mcp.server",
+            name = "mode",
+            havingValue = "ASYNC"
+    )
+    public McpAsyncServer mcpAsyncServer(
+            McpServerTransportProvider transportProvider,
+            McpServerProperties properties,
+            ApplicationContext applicationContext) {
+
+        log.info("创建异步 MCP Server: {}, 版本: {}, 传输类型: {}",
+                properties.getName(), properties.getVersion(), properties.getTransport());
+
+        List<Object> toolBeans = scanToolBeans(applicationContext);
+        logToolBeans(toolBeans);
+
+        McpAsyncServer server = McpServer.async(transportProvider)
+                .serverInfo(properties.getName(), properties.getVersion())
+                .capabilities(buildCapabilities(properties))
+                .tools(McpToolUtils.toAsyncToolSpecifications(ToolCallbacks.from(toolBeans.toArray())))
+                .build();
+
+        log.info("异步 MCP Server 创建成功");
+        return server;
+    }
+
+    /**
+     * 构建服务器能力配置
+     */
+    private McpSchema.ServerCapabilities buildCapabilities(McpServerProperties properties) {
+        McpServerProperties.Capabilities caps = properties.getCapabilities();
+        McpSchema.ServerCapabilities.Builder builder = McpSchema.ServerCapabilities.builder();
+
+        if (caps.isTools()) {
+            builder.tools(true);
+        }
+        if (caps.isResources()) {
+            builder.resources(true, true);
+        }
+        if (caps.isPrompts()) {
+            builder.prompts(true);
+        }
+        if (caps.isLogging()) {
+            builder.logging();
+        }
+
+        return builder.build();
     }
 
     /**
@@ -118,17 +167,14 @@ public class McpServerCoreAutoConfiguration {
                 Object bean = applicationContext.getBean(beanName);
                 if (bean == null) continue;
 
-                // 检查这个 Bean 的类是否有任何方法标注了 @Tool 或 @McpTool
                 Class<?> beanClass = bean.getClass();
                 boolean hasToolMethods = false;
 
                 for (Method method : beanClass.getDeclaredMethods()) {
-                    // 支持 Spring AI 的 @Tool 注解
                     if (method.isAnnotationPresent(Tool.class)) {
                         hasToolMethods = true;
                         log.debug("发现 @Tool 方法: {}.{}", beanClass.getSimpleName(), method.getName());
                     }
-                    // 支持 Spring AI MCP 的 @McpTool 注解
                     if (method.isAnnotationPresent(McpTool.class)) {
                         hasToolMethods = true;
                         log.debug("发现 @McpTool 方法: {}.{}", beanClass.getSimpleName(), method.getName());
@@ -140,11 +186,18 @@ public class McpServerCoreAutoConfiguration {
                     log.debug("注册工具 Bean: {}", beanClass.getSimpleName());
                 }
             } catch (Exception e) {
-                // 忽略无法实例化的 Bean
                 log.trace("跳过 Bean: {}", beanName, e);
             }
         }
 
         return toolBeans;
+    }
+
+    private void logToolBeans(List<Object> toolBeans) {
+        if (toolBeans.isEmpty()) {
+            log.warn("未找到任何工具 Bean（@Tool 或 @McpTool）");
+        } else {
+            log.info("发现 {} 个工具 Bean", toolBeans.size());
+        }
     }
 }
