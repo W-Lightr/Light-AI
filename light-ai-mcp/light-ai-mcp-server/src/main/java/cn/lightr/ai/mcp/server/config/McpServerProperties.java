@@ -339,12 +339,12 @@ public class McpServerProperties {
         /**
          * SSE端点路径
          */
-        private String sseEndpoint = "/mcp/sse";
+        private String sseEndpoint = "/sse";
 
         /**
          * 消息端点路径
          */
-        private String sseMessageEndpoint = "/mcp/message";
+        private String sseMessageEndpoint = "/message";
 
         /**
          * 保持连接间隔

@@ -37,7 +37,7 @@ import java.util.Map;
  */
 @AutoConfiguration
 @EnableConfigurationProperties(McpServerProperties.class)
-@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "enabled", havingValue = "true")
 public class McpServerCoreAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(McpServerCoreAutoConfiguration.class);

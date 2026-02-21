@@ -33,6 +33,7 @@ import org.springframework.web.servlet.function.ServerResponse;
 @ConditionalOnClass(McpSchema.class)
 @EnableConfigurationProperties(McpServerProperties.class)
 @ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "transport", havingValue = "STATELESS")
+@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "enabled", havingValue = "true")
 public class McpServerStatelessAutoConfiguration {
 
     /**

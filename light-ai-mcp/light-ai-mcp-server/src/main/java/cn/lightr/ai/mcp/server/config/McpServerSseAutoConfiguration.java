@@ -34,6 +34,7 @@ import org.springframework.web.servlet.function.ServerResponse;
 @ConditionalOnClass(WebMvcSseServerTransportProvider.class)
 @ConditionalOnMissingBean(McpServerTransportProvider.class)
 @ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "transport", havingValue = "SSE", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "enabled", havingValue = "true")
 public class McpServerSseAutoConfiguration {
 
     /**

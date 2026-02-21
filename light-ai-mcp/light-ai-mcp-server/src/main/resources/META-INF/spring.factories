@@ -1,0 +1,2 @@
+org.springframework.boot.env.EnvironmentPostProcessor=\
+  cn.lightr.ai.mcp.server.env.McpStdioEnvironmentPostProcessor

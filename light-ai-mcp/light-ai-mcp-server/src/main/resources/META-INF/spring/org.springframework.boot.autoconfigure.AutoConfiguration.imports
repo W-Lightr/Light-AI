@@ -2,3 +2,5 @@ cn.lightr.ai.mcp.server.config.McpServerCoreAutoConfiguration
 cn.lightr.ai.mcp.server.config.McpServerSseAutoConfiguration
 cn.lightr.ai.mcp.server.config.McpServerStatelessAutoConfiguration
 cn.lightr.ai.mcp.server.config.McpServerStreamableAutoConfiguration
+cn.lightr.ai.mcp.server.config.McpServerStdioAutoConfiguration
+
