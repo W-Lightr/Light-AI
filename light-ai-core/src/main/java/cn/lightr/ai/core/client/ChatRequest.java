@@ -1,11 +1,12 @@
 package cn.lightr.ai.core.client;
 
 import cn.lightr.ai.core.message.ReqMessage;
-import cn.lightr.ai.core.tool.ToolDefinition;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.ToolCallback;
 
 import java.util.List;
 import java.util.Map;
@@ -73,24 +74,36 @@ public class ChatRequest {
     private List<String> stop;
 
     /**
-     * 工具列表
-     */
-    private List<ToolDefinition> tools;
-
-    /**
-     * 工具选择策略
-     */
-    private String toolChoice;
-
-    /**
      * 是否思考
      */
     private Boolean thinking;
+
+
+    /**
+     * AI 工具回调列表
+     * 用于注册可执行的工具函数
+     */
+    private List<ToolCallback> toolCallbacks;
+
+    /**
+     * AI 工具上下文
+     * 用于在工具执行时传递上下文信息
+     */
+    private ToolContext toolContext;
+
+    /**
+     * 元数据
+     * 用于传递额外的请求元数据
+     */
+    private Map<String, Object> metadata;
+
+    // ==================== 额外参数 ====================
 
     /**
      * 额外参数body
      */
     private Map<String, Object> extraBody;
+
     /**
      * 额外参数 引擎自定义
      */

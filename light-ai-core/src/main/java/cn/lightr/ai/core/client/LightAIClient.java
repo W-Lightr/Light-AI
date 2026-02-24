@@ -69,7 +69,9 @@ public class LightAIClient {
                     .extraBody(request.getExtraBody())
                     .extraArgs(request.getExtraArgs())
                     .stream(false)
-                    .tools(request.getTools())
+                    .toolCallbacks(request.getToolCallbacks())
+                    .toolContext(request.getToolContext())
+                    .metadata(request.getMetadata())
                     .build();
 
             // 执行中间件链
@@ -111,7 +113,9 @@ public class LightAIClient {
                     .extraArgs(request.getExtraArgs())
                     .stream(true)
                     .thinking(request.getThinking())
-                    .tools(request.getTools())
+                    .toolCallbacks(request.getToolCallbacks())
+                    .toolContext(request.getToolContext())
+                    .metadata(request.getMetadata())
                     .build();
 
             // 执行流式中间件链
@@ -134,11 +138,13 @@ public class LightAIClient {
                 .model(context.getModel())
                 .temperature(context.getTemperature())
                 .maxTokens(context.getMaxTokens())
-                .tools(context.getTools())
                 .extraArgs(context.getExtraArgs())
                 .extraBody(context.getExtraBody())
                 .thinking(context.getThinking())
                 .stream(context.getStream())
+                .toolCallbacks(context.getToolCallbacks())
+                .toolContext(context.getToolContext())
+                .metadata(context.getMetadata())
                 .build();
     }
 

@@ -1,9 +1,10 @@
 package cn.lightr.ai.core.engine;
 
 import cn.lightr.ai.core.message.ReqMessage;
-import cn.lightr.ai.core.tool.ToolDefinition;
 import lombok.Builder;
 import lombok.Data;
+import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.ToolCallback;
 
 import java.util.List;
 import java.util.Map;
@@ -69,11 +70,6 @@ public class EngineChatRequest {
     private List<String> stop;
 
     /**
-     * 工具定义列表
-     */
-    private List<ToolDefinition> tools;
-
-    /**
      * 是否流式响应
      */
     @Builder.Default
@@ -93,9 +89,25 @@ public class EngineChatRequest {
      * 额外参数 (引擎特定的参数)
      */
     private Map<String, Object> extraBody;
+
     /**
      * 是否思考
      */
     @Builder.Default
     private Boolean thinking = false;
+
+    /**
+     * AI 工具回调列表
+     */
+    private List<ToolCallback> toolCallbacks;
+
+    /**
+     * AI 工具上下文
+     */
+    private ToolContext toolContext;
+
+    /**
+     * 请求元数据
+     */
+    private Map<String, Object> metadata;
 }

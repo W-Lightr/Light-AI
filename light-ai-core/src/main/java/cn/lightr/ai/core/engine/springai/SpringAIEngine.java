@@ -60,10 +60,10 @@ public class SpringAIEngine implements AIEngine {
                 // 转换消息格式
                 List<Message> messages = convertToSpringAIMessages(request);
 
-                // 构建运行时ChatOptions（支持不同实现：OpenAI、ZhiPu等）
+                // 构建运行时ChatOptions（已包含工具调用参数）
                 ChatOptions runtimeOptions = chatOptionsBuilder.buildChatOptions(chatModel, request);
 
-                // 创建Prompt，传入运行时options
+                // 创建Prompt
                 Prompt prompt = new Prompt(messages, runtimeOptions);
 
                 // 直接调用ChatModel
@@ -84,10 +84,10 @@ public class SpringAIEngine implements AIEngine {
                 // 转换消息格式
                 List<Message> messages = convertToSpringAIMessages(request);
 
-                // 构建运行时ChatOptions
+                // 构建运行时ChatOptions（已包含工具调用参数）
                 ChatOptions runtimeOptions = chatOptionsBuilder.buildChatOptions(chatModel, request);
 
-                // 创建Prompt，传入运行时options
+                // 创建Prompt
                 Prompt prompt = new Prompt(messages, runtimeOptions);
 
                 // 生成唯一 ID

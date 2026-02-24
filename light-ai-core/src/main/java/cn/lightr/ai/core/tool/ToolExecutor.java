@@ -1,59 +1,52 @@
 package cn.lightr.ai.core.tool;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.tool.ToolCallback;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
+
 /**
  * @author Lightr
- * @Description 工具执行器 管理和执行工具函数
+ * @Description 工具执行器 管理和执行 Spring AI ToolCallback
  */
 @Slf4j
 public class ToolExecutor {
 
     /**
-     * 注册的工具函数 Map<functionName, executor>
+     * 注册的工具回调 Map<toolName, ToolCallback>
      */
-    private final Map<String, Function<Map<String, Object>, Object>> tools = new ConcurrentHashMap<>();
-
-    /**
-     * 注册的工具定义
-     */
-    private final Map<String, ToolDefinition> definitions = new ConcurrentHashMap<>();
+    private final Map<String, ToolCallback> toolCallbacks = new ConcurrentHashMap<>();
 
     /**
      * 注册工具
      */
-    public void registerTool(ToolDefinition definition, Function<Map<String, Object>, Object> executor) {
-        String name = definition.getFunction().getName();
-        definitions.put(name, definition);
-        tools.put(name, executor);
+    public void registerTool(ToolCallback toolCallback) {
+        String name = toolCallback.getToolDefinition().name();
+        toolCallbacks.put(name, toolCallback);
         log.debug("注册工具: {}", name);
     }
 
     /**
-     * 执行工具
+     * 执行工具（通过 ToolCall 触发）
      */
     public Object executeTool(ToolCall toolCall) {
         try {
             FunctionCall functionCall = toolCall.getFunction();
             String functionName = functionCall.getName();
 
-            Function<Map<String, Object>, Object> executor = tools.get(functionName);
-            if (executor == null) {
+            ToolCallback callback = toolCallbacks.get(functionName);
+            if (callback == null) {
                 log.error("未找到工具: {}", functionName);
                 return Map.of("error", "Tool not found: " + functionName);
             }
 
-            Map<String, Object> args = functionCall.parseArguments();
-            log.debug("执行工具: {} with args: {}", functionName, args);
+            String arguments = functionCall.getArguments();
+            log.debug("执行工具: {} with args: {}", functionName, arguments);
 
-            return executor.apply(args);
-        } catch (JsonProcessingException e) {
-            log.error("解析工具参数失败", e);
-            return Map.of("error", "Failed to parse arguments: " + e.getMessage());
+            return callback.call(arguments);
         } catch (Exception e) {
             log.error("执行工具失败", e);
             return Map.of("error", "Tool execution failed: " + e.getMessage());
@@ -61,25 +54,24 @@ public class ToolExecutor {
     }
 
     /**
-     * 获取所有工具定义
+     * 获取所有工具回调
      */
-    public java.util.List<ToolDefinition> getAllDefinitions() {
-        return new java.util.ArrayList<>(definitions.values());
+    public List<ToolCallback> getAllToolCallbacks() {
+        return new ArrayList<>(toolCallbacks.values());
     }
 
     /**
      * 检查工具是否存在
      */
     public boolean hasTool(String name) {
-        return tools.containsKey(name);
+        return toolCallbacks.containsKey(name);
     }
 
     /**
      * 注销工具
      */
     public void unregisterTool(String name) {
-        tools.remove(name);
-        definitions.remove(name);
+        toolCallbacks.remove(name);
         log.debug("注销工具: {}", name);
     }
 }

@@ -5,8 +5,10 @@ import cn.lightr.ai.core.engine.EngineChatRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.zhipuai.ZhiPuAiChatModel;
 import org.springframework.ai.zhipuai.ZhiPuAiChatOptions;
 import org.springframework.ai.zhipuai.api.ZhiPuAiApi;
@@ -14,14 +16,17 @@ import org.springframework.ai.zhipuai.api.ZhiPuAiApi;
 /**
  * ChatOptions构建器
  * 根据不同的ChatModel类型构建对应的ChatOptions
- * 支持运行时参数覆盖
+ * 支持运行时参数覆盖，以及 Spring AI ToolCallback 工具调用注入
  *
  * @author Lightr
  */
 @Slf4j
 public class ChatOptionsBuilder {
+
     /**
      * 根据ChatModel类型和请求参数构建ChatOptions
+     * <p>当请求包含 toolCallbacks / toolContext 时，各渠道使用自身 Options Builder
+     * 原生注入工具参数，不再经过 ToolCallingChatOptions 二次包装
      *
      * @param chatModel ChatModel实例
      * @param request   引擎请求
@@ -32,7 +37,6 @@ public class ChatOptionsBuilder {
             return null;
         }
 
-        // 根据ChatModel的实际类型创建对应的ChatOptions
         if (chatModel instanceof OpenAiChatModel) {
             return buildOpenAiChatOptions(request);
         } else if (chatModel instanceof ZhiPuAiChatModel) {
@@ -49,8 +53,18 @@ public class ChatOptionsBuilder {
     }
 
     /**
+     * 是否携带工具调用参数
+     */
+    private boolean hasToolCalling(EngineChatRequest request) {
+        return (request.getToolCallbacks() != null && !request.getToolCallbacks().isEmpty())
+                || request.getToolContext() != null
+                || (request.getMetadata() != null && !request.getMetadata().isEmpty());
+    }
+
+    /**
      * 构建OpenAI ChatOptions
-     * 支持OpenAI及其兼容API（DeepSeek、月之暗面、智谱等）
+     * <p>有工具调用时使用 {@link OpenAiChatOptions} 原生的 toolCallbacks 方法注入，
+     * 无工具调用时返回普通 {@link OpenAiChatOptions}，两者均为完整参数构建。
      */
     private ChatOptions buildOpenAiChatOptions(EngineChatRequest request) {
         OpenAiChatOptions.Builder builder = OpenAiChatOptions.builder();
@@ -65,11 +79,8 @@ public class ChatOptionsBuilder {
             builder.temperature(request.getTemperature());
         }
 
-        // 最大Token数
-        if (request.getMaxTokens() != null && request.getMaxTokens()!=0) {
-            // 1.1.0 已弃用 maxTokens
-            // builder.maxTokens(request.getMaxTokens());
-            // 生成补全结果时可产生的 Token 数量上限
+        // 最大Token数（1.1.0 已弃用 maxTokens，使用 maxCompletionTokens）
+        if (request.getMaxTokens() != null && request.getMaxTokens() != 0) {
             builder.maxCompletionTokens(request.getMaxTokens());
         }
 
@@ -93,9 +104,8 @@ public class ChatOptionsBuilder {
             builder.stop(request.getStop());
         }
 
-        // 用户ID
+        // 用户ID（帮助 OpenAI 监控和检测滥用行为）
         if (request.getUser() != null) {
-            //表示终端用户的唯一标识符，可帮助 OpenAI 监控和检测滥用行为。
             builder.user(request.getUser());
         }
 
@@ -118,32 +128,34 @@ public class ChatOptionsBuilder {
                         log.warn("无效的 reasoning_effort 值: {}, 使用默认值: {}", effort, reasoningEffort);
                     }
                 }
-
-                // 读取 reasoning_summary（可选）
-                // Object summaryObj = request.getExtraArgs().get(ReasoningConstants.OpenAI.REASONING_SUMMARY);
-                // if (summaryObj instanceof String) {
-                //     String summary = (String) summaryObj;
-                //     if (ReasoningConstants.OpenAI.isValidSummary(summary)) {
-                //         reasoningSummary = summary;
-                //     } else {
-                //         log.warn("无效的 reasoning_summary 值: {}", summary);
-                //     }
-                // }
             }
-
-            // 设置推理努力程度
             builder.reasoningEffort(reasoningEffort);
         }
 
-        // 额外参数
+        // 额外请求体参数
         if (request.getExtraBody() != null && !request.getExtraBody().isEmpty()) {
             builder.extraBody(request.getExtraBody());
         }
+
+        // 工具调用：通过 OpenAiChatOptions 原生 toolCallbacks 注入
+        if (hasToolCalling(request)) {
+            if (request.getToolCallbacks() != null && !request.getToolCallbacks().isEmpty()) {
+                ToolCallback[] callbacks = request.getToolCallbacks().toArray(new ToolCallback[0]);
+                builder.toolCallbacks(callbacks);
+                log.debug("[OpenAI] 注册 {} 个 ToolCallback", callbacks.length);
+            }
+            if (request.getToolContext() != null) {
+                builder.toolContext(request.getToolContext().getContext());
+            }
+        }
+
         return builder.build();
     }
 
     /**
      * 构建智谱AI ChatOptions
+     * <p>智谱AI暂不支持 toolCallbacks 原生注入，有工具调用时回退到
+     * {@link ToolCallingChatOptions} 包装，保留所有智谱参数。
      */
     private ChatOptions buildZhiPuAiChatOptions(EngineChatRequest request) {
         ZhiPuAiChatOptions.Builder builder = ZhiPuAiChatOptions.builder();
@@ -177,53 +189,49 @@ public class ChatOptionsBuilder {
         if (request.getUser() != null) {
             builder.user(request.getUser());
         }
-        //思考
-        if (request.getThinking() != null) {
-            builder.thinking(request.getThinking()? ZhiPuAiApi.ChatCompletionRequest.Thinking.enabled(): ZhiPuAiApi.ChatCompletionRequest.Thinking.disabled());
-        }
-        builder.thinking(Boolean.TRUE.equals(request.getThinking()) ? ZhiPuAiApi.ChatCompletionRequest.Thinking.enabled(): ZhiPuAiApi.ChatCompletionRequest.Thinking.disabled());
+
+        // 思考（智谱AI GLM 系列推理模型）
+        builder.thinking(Boolean.TRUE.equals(request.getThinking())
+                ? ZhiPuAiApi.ChatCompletionRequest.Thinking.enabled()
+                : ZhiPuAiApi.ChatCompletionRequest.Thinking.disabled());
 
         // 额外参数
         if (request.getExtraBody() != null && !request.getExtraBody().isEmpty()) {
-            // 智谱AI特有参数
             if (request.getExtraBody().containsKey("requestId")) {
                 builder.requestId((String) request.getExtraBody().get("requestId"));
             }
             if (request.getExtraBody().containsKey("doSample")) {
                 Object doSample = request.getExtraBody().get("doSample");
-                if (doSample instanceof Boolean) {
-                    builder.doSample((Boolean) doSample);
+                if (doSample instanceof Boolean b) {
+                    builder.doSample(b);
                 }
             }
         }
+        if (hasToolCalling(request)) {
+            if (request.getToolCallbacks() != null && !request.getToolCallbacks().isEmpty()) {
+                ToolCallback[] callbacks = request.getToolCallbacks().toArray(new ToolCallback[0]);
+                builder.toolCallbacks(callbacks);
+                log.debug("[Zhipu] 注册 {} 个 ToolCallback", callbacks.length);
+            }
+            if (request.getToolContext() != null) {
+                builder.toolContext(request.getToolContext().getContext());
+            }
+        }
+        ZhiPuAiChatOptions zhiPuOptions = builder.build();
 
-        return builder.build();
+        return zhiPuOptions;
     }
 
     /**
-     * 构建Anthropic ChatOptions
-     * 示例：如果项目中使用了Claude
+     * 构建Anthropic ChatOptions 示例
      */
     /*
     private ChatOptions buildAnthropicChatOptions(EngineChatRequest request) {
         AnthropicChatOptions.Builder builder = AnthropicChatOptions.builder();
-
-        if (request.getModel() != null) {
-            builder.withModel(request.getModel());
-        }
-
-        if (request.getTemperature() != null) {
-            builder.withTemperature(request.getTemperature().floatValue());
-        }
-
-        if (request.getMaxTokens() != null) {
-            builder.withMaxTokens(request.getMaxTokens());
-        }
-
-        if (request.getTopP() != null) {
-            builder.withTopP(request.getTopP().floatValue());
-        }
-
+        if (request.getModel() != null) builder.withModel(request.getModel());
+        if (request.getTemperature() != null) builder.withTemperature(request.getTemperature().floatValue());
+        if (request.getMaxTokens() != null) builder.withMaxTokens(request.getMaxTokens());
+        if (request.getTopP() != null) builder.withTopP(request.getTopP().floatValue());
         return builder.build();
     }
     */

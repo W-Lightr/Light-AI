@@ -2,9 +2,10 @@ package cn.lightr.ai.core.middleware;
 
 import cn.lightr.ai.core.config.ProviderConfig;
 import cn.lightr.ai.core.message.ReqMessage;
-import cn.lightr.ai.core.tool.ToolDefinition;
 import lombok.Builder;
 import lombok.Data;
+import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.ToolCallback;
 
 import java.util.HashMap;
 import java.util.List;
@@ -60,11 +61,6 @@ public class MiddlewareContext {
     private Boolean thinking;
 
     /**
-     * 工具列表
-     */
-    private List<ToolDefinition> tools;
-
-    /**
      * 额外参数
      */
     @Builder.Default
@@ -75,6 +71,21 @@ public class MiddlewareContext {
      */
     @Builder.Default
     private Map<String, Object> extraArgs = new HashMap<>();
+
+    /**
+     * AI 工具回调列表
+     */
+    private List<ToolCallback> toolCallbacks;
+
+    /**
+     * AI 工具上下文
+     */
+    private ToolContext toolContext;
+
+    /**
+     * 请求元数据
+     */
+    private Map<String, Object> metadata;
 
     /**
      * 添加额外参数
