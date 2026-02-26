@@ -1,67 +1,67 @@
 package cn.lightr.ai.mcp.server.config;
 
+import cn.lightr.ai.mcp.server.properties.McpServerProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.transport.WebMvcStreamableServerTransportProvider;
-import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.spec.McpServerTransportProviderBase;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.AllNestedConditions;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 
 /**
- * MCP Server Streamable HTTP传输自动配置
- * 参考 Spring AI 官方 McpServerStreamableHttpWebMvcAutoConfiguration
+ * MCP Server Streamable HTTP 传输自动配置
  *
- * <p>当满足以下条件时激活：
- * <ul>
- * <li>McpSchema 类在 classpath 中</li>
- * <li>lightr.ai.mcp.server.transport 配置为 STREAMABLE</li>
- * <li>lightr.ai.mcp.server.enabled 为 true（默认）</li>
- * </ul>
+ * <p>激活条件：{@code lightr.ai.mcp.server.transport=STREAMABLE} 且服务器已启用。
  *
  * @author Lightr
- * @see McpServerProperties
- * @see WebMvcStreamableServerTransportProvider
  */
 @AutoConfiguration(before = McpServerCoreAutoConfiguration.class)
-@ConditionalOnClass(McpSchema.class)
+@ConditionalOnClass(WebMvcStreamableServerTransportProvider.class)
 @EnableConfigurationProperties(McpServerProperties.class)
-@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "transport", havingValue = "STREAMABLE")
-@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "enabled", havingValue = "true")
+@Conditional(McpServerStreamableAutoConfiguration.EnabledStreamableCondition.class)
 public class McpServerStreamableAutoConfiguration {
 
-    /**
-     * 创建 Streamable 传输提供者
-     */
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(McpServerTransportProviderBase.class)
     public WebMvcStreamableServerTransportProvider webMvcStreamableServerTransportProvider(
             @Qualifier("mcpServerObjectMapper") ObjectMapper objectMapper,
             McpServerProperties properties) {
 
-        McpServerProperties.StreamableHttpProperties streamableProps = properties.getStreamableHttp();
-
+        McpServerProperties.StreamableHttpProperties streamable = properties.getStreamableHttp();
         return WebMvcStreamableServerTransportProvider.builder()
                 .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
-                .mcpEndpoint(streamableProps.getMcpEndpoint())
-                .keepAliveInterval(streamableProps.getKeepAliveInterval())
-                .disallowDelete(streamableProps.isDisallowDelete())
+                .mcpEndpoint(streamable.getMcpEndpoint())
+                .keepAliveInterval(streamable.getKeepAliveInterval())
+                .disallowDelete(streamable.isDisallowDelete())
                 .build();
     }
 
-    /**
-     * 创建 Streamable 路由函数
-     */
     @Bean
     @ConditionalOnMissingBean(name = "webMvcStreamableServerRouterFunction")
     public RouterFunction<ServerResponse> webMvcStreamableServerRouterFunction(
-            WebMvcStreamableServerTransportProvider webMvcProvider) {
-        return webMvcProvider.getRouterFunction();
+            WebMvcStreamableServerTransportProvider provider) {
+        return provider.getRouterFunction();
+    }
+
+    public static class EnabledStreamableCondition extends AllNestedConditions {
+        public EnabledStreamableCondition() {
+            super(ConfigurationPhase.PARSE_CONFIGURATION);
+        }
+
+        @ConditionalOnProperty(prefix = McpServerProperties.CONFIG_PREFIX, name = "enabled", havingValue = "true", matchIfMissing = true)
+        static class EnabledCondition {}
+
+        @ConditionalOnProperty(prefix = McpServerProperties.CONFIG_PREFIX, name = "transport", havingValue = "STREAMABLE")
+        static class StreamableCondition {}
     }
 }
+

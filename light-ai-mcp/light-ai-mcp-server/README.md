@@ -41,7 +41,7 @@
 
 ## 定义工具
 
-支持两种注解风格，可混合使用：
+支持两种注解风格：
 
 ### @Tool（Spring AI）
 
@@ -64,6 +64,11 @@ public class WeatherService {
 }
 ```
 
+**自动扫描机制**：
+- 使用 `BeanPostProcessor` 自动扫描所有 Bean 中的 `@Tool` 注解方法
+- 自动转换为 `ToolCallbackProvider` 并注册到 MCP Server
+- 无需手动配置，开箱即用
+
 ### @McpTool（Spring AI Community）
 
 ```java
@@ -85,7 +90,12 @@ public class CalculatorService {
 }
 ```
 
-> 同一个 Bean 中 `@Tool` 和 `@McpTool` 不能混用。若同时存在，`@Tool` 优先。
+**自动扫描机制**：
+- 使用 `BeanPostProcessor` 自动扫描所有 Bean 中的 `@McpTool` 注解方法
+- 直接转换为 MCP `ToolSpecification`
+- 无需手动配置，开箱即用
+
+> **注意**：同一个 Bean 中不要混用 `@Tool` 和 `@McpTool`。建议在整个项目中统一使用一种注解风格。
 
 ---
 
@@ -198,7 +208,7 @@ lightr:
   ai:
     mcp:
       server:
-        mode: ASYNC   # SYNC（默认）或 ASYNC
+        type: ASYNC   # SYNC（默认）或 ASYNC
 ```
 
 ---
@@ -272,7 +282,7 @@ lightr:
 | `lightr.ai.mcp.server.name` | String | `MCP Server` | 服务器名称 |
 | `lightr.ai.mcp.server.version` | String | `1.0.0` | 服务器版本 |
 | `lightr.ai.mcp.server.transport` | Enum | `SSE` | 传输方式：`SSE` / `STREAMABLE` / `STATELESS` / `STDIO` |
-| `lightr.ai.mcp.server.mode` | Enum | `SYNC` | 服务器模式：`SYNC` / `ASYNC` |
+| `lightr.ai.mcp.server.type` | Enum | `SYNC` | 服务器模式：`SYNC` / `ASYNC` |
 | `lightr.ai.mcp.server.sse.base-url` | String | `""` | SSE 基础 URL |
 | `lightr.ai.mcp.server.sse.sse-endpoint` | String | `/sse` | SSE 连接端点 |
 | `lightr.ai.mcp.server.sse.sse-message-endpoint` | String | `/message` | SSE 消息端点 |

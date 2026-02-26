@@ -1,6 +1,14 @@
-cn.lightr.ai.mcp.server.config.McpServerCoreAutoConfiguration
+cn.lightr.ai.mcp.server.config.McpServerObjectMapperAutoConfiguration
 cn.lightr.ai.mcp.server.config.McpServerSseAutoConfiguration
-cn.lightr.ai.mcp.server.config.McpServerStatelessAutoConfiguration
 cn.lightr.ai.mcp.server.config.McpServerStreamableAutoConfiguration
 cn.lightr.ai.mcp.server.config.McpServerStdioAutoConfiguration
+cn.lightr.ai.mcp.server.config.McpServerStatelessAutoConfiguration
+cn.lightr.ai.mcp.server.annotations.McpServerAnnotationScannerAutoConfiguration
+cn.lightr.ai.mcp.server.annotations.McpServerSpecificationFactoryAutoConfiguration
+cn.lightr.ai.mcp.server.annotations.StatelessServerSpecificationFactoryAutoConfiguration
+cn.lightr.ai.mcp.server.config.ToolAnnotationScannerAutoConfiguration
+cn.lightr.ai.mcp.server.config.ToolCallbackConverterAutoConfiguration
+cn.lightr.ai.mcp.server.config.StatelessToolCallbackConverterAutoConfiguration
+cn.lightr.ai.mcp.server.config.McpServerCoreAutoConfiguration
+cn.lightr.ai.mcp.server.config.McpServerCoreStatelessAutoConfiguration
 

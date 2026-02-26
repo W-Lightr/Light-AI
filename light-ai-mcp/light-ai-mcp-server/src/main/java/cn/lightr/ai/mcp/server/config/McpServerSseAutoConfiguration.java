@@ -1,69 +1,68 @@
 package cn.lightr.ai.mcp.server.config;
 
+import cn.lightr.ai.mcp.server.properties.McpServerProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.transport.WebMvcSseServerTransportProvider;
-import io.modelcontextprotocol.spec.McpServerTransportProvider;
+import io.modelcontextprotocol.spec.McpServerTransportProviderBase;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.AllNestedConditions;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 
 /**
- * MCP Server SSE传输自动配置
- * 参考 Spring AI 官方 McpServerSseWebMvcAutoConfiguration
+ * MCP Server SSE 传输自动配置
  *
- * <p>当满足以下条件时激活：
- * <ul>
- * <li>WebMvcSseServerTransportProvider 类在 classpath 中</li>
- * <li>lightr.ai.mcp.server.transport 配置为 SSE</li>
- * <li>lightr.ai.mcp.server.enabled 为 true（默认）</li>
- * </ul>
+ * <p>激活条件：{@code lightr.ai.mcp.server.transport=SSE}（默认）且服务器已启用。
  *
  * @author Lightr
- * @see McpServerProperties
- * @see WebMvcSseServerTransportProvider
  */
 @AutoConfiguration(before = McpServerCoreAutoConfiguration.class)
-@EnableConfigurationProperties(McpServerProperties.class)
 @ConditionalOnClass(WebMvcSseServerTransportProvider.class)
-@ConditionalOnMissingBean(McpServerTransportProvider.class)
-@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "transport", havingValue = "SSE", matchIfMissing = true)
-@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "enabled", havingValue = "true")
+@EnableConfigurationProperties(McpServerProperties.class)
+@Conditional(McpServerSseAutoConfiguration.EnabledSseCondition.class)
 public class McpServerSseAutoConfiguration {
 
-    /**
-     * 创建 SSE 传输提供者
-     */
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(McpServerTransportProviderBase.class)
     public WebMvcSseServerTransportProvider webMvcSseServerTransportProvider(
             @Qualifier("mcpServerObjectMapper") ObjectMapper objectMapper,
             McpServerProperties properties) {
 
-        McpServerProperties.SseProperties sseProps = properties.getSse();
-
+        McpServerProperties.SseProperties sse = properties.getSse();
         return WebMvcSseServerTransportProvider.builder()
                 .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
-                .baseUrl(sseProps.getBaseUrl())
-                .sseEndpoint(sseProps.getSseEndpoint())
-                .messageEndpoint(sseProps.getSseMessageEndpoint())
-                .keepAliveInterval(sseProps.getKeepAliveInterval())
+                .baseUrl(sse.getBaseUrl())
+                .sseEndpoint(sse.getSseEndpoint())
+                .messageEndpoint(sse.getSseMessageEndpoint())
+                .keepAliveInterval(sse.getKeepAliveInterval())
                 .build();
     }
 
-    /**
-     * 创建 SSE 路由函数
-     */
     @Bean
     @ConditionalOnMissingBean(name = "webMvcSseServerRouterFunction")
     public RouterFunction<ServerResponse> webMvcSseServerRouterFunction(
             WebMvcSseServerTransportProvider transportProvider) {
         return transportProvider.getRouterFunction();
     }
+
+    public static class EnabledSseCondition extends AllNestedConditions {
+        public EnabledSseCondition() {
+            super(ConfigurationPhase.PARSE_CONFIGURATION);
+        }
+
+        @ConditionalOnProperty(prefix = McpServerProperties.CONFIG_PREFIX, name = "enabled", havingValue = "true", matchIfMissing = true)
+        static class EnabledCondition {}
+
+        @ConditionalOnProperty(prefix = McpServerProperties.CONFIG_PREFIX, name = "transport", havingValue = "SSE", matchIfMissing = true)
+        static class SseCondition {}
+    }
 }
+

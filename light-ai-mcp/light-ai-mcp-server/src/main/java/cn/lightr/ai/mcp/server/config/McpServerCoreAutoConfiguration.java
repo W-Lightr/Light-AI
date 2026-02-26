@@ -1,249 +1,278 @@
 package cn.lightr.ai.mcp.server.config;
 
+import cn.lightr.ai.mcp.server.properties.McpServerChangeNotificationProperties;
+import cn.lightr.ai.mcp.server.properties.McpServerProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.McpAsyncServer;
+import io.modelcontextprotocol.server.McpAsyncServerExchange;
 import io.modelcontextprotocol.server.McpServer;
-import io.modelcontextprotocol.server.McpServerFeatures;
+import io.modelcontextprotocol.server.McpServerFeatures.AsyncCompletionSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.AsyncPromptSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.AsyncResourceSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.AsyncResourceTemplateSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.AsyncToolSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncCompletionSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncPromptSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceTemplateSpecification;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.McpSyncServer;
+import io.modelcontextprotocol.server.McpSyncServerExchange;
+import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpServerTransportProvider;
+import io.modelcontextprotocol.spec.McpServerTransportProviderBase;
+import io.modelcontextprotocol.spec.McpStreamableServerTransportProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springaicommunity.mcp.annotation.McpTool;
-import org.springaicommunity.mcp.provider.tool.AsyncMcpToolProvider;
-import org.springaicommunity.mcp.provider.tool.SyncMcpToolProvider;
-import org.springframework.ai.mcp.McpToolUtils;
-import org.springframework.ai.support.ToolCallbacks;
-import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.AnyNestedCondition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.env.Environment;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.context.support.StandardServletEnvironment;
+import reactor.core.publisher.Mono;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 
 /**
- * MCP Server 核心自动配置
- * 负责创建 MCP Server 实例和扫描工具
+ * MCP Server 核心自动配置（有状态服务器：SSE / STREAMABLE / STDIO）
  *
- * <p>支持两种工具注解：
- * <ul>
- *   <li>{@code @Tool}（Spring AI）→ 通过 {@link ToolCallbacks#from} 转换</li>
- *   <li>{@code @McpTool}（Spring AI Community）→ 通过 {@link SyncMcpToolProvider} /
- *       {@link AsyncMcpToolProvider} 转换</li>
- * </ul>
- *
- * <p>根据 {@code lightr.ai.mcp.server.mode} 配置决定创建同步或异步服务器：
- * <ul>
- *   <li>{@code mode: SYNC}（默认）→ 创建 {@link McpSyncServer}</li>
- *   <li>{@code mode: ASYNC} → 创建 {@link McpAsyncServer}</li>
- * </ul>
+ * <p>STATELESS 模式由 {@link McpServerStatelessAutoConfiguration} 单独处理。
+ * <p>工具规格通过 {@link ObjectProvider} 注入，由 {@link ToolCallbackConverterAutoConfiguration}
+ * 负责将 Spring AI ToolCallback 转换为对应的 ToolSpecification。
  *
  * @author Lightr
  */
-@AutoConfiguration
-@EnableConfigurationProperties(McpServerProperties.class)
-@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "enabled", havingValue = "true", matchIfMissing = true)
+@AutoConfiguration(afterName = {
+        "cn.lightr.ai.mcp.server.config.ToolCallbackConverterAutoConfiguration",
+        "cn.lightr.ai.mcp.server.config.McpServerSseAutoConfiguration",
+        "cn.lightr.ai.mcp.server.config.McpServerStreamableAutoConfiguration",
+        "cn.lightr.ai.mcp.server.config.McpServerStdioAutoConfiguration"
+})
+@EnableConfigurationProperties({McpServerProperties.class, McpServerChangeNotificationProperties.class})
+@ConditionalOnProperty(prefix = McpServerProperties.CONFIG_PREFIX, name = "enabled", havingValue = "true", matchIfMissing = true)
+@Conditional(McpServerCoreAutoConfiguration.NonStatelessCondition.class)
 public class McpServerCoreAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(McpServerCoreAutoConfiguration.class);
-
     /**
-     * 创建 ObjectMapper Bean，用于 JSON 序列化/反序列化
-     */
-    @Bean(name = "mcpServerObjectMapper")
-    @ConditionalOnMissingBean(name = "mcpServerObjectMapper")
-    public ObjectMapper mcpServerObjectMapper() {
-        return new ObjectMapper();
-    }
-
-    /**
-     * 同步模式：创建 {@link McpSyncServer}
-     *
-     * <p>条件：
-     * <ul>
-     *   <li>存在 {@link McpServerTransportProvider} Bean</li>
-     *   <li>{@code mode} 为 {@code SYNC} 或未配置（默认）</li>
-     *   <li>不存在已有的 {@link McpSyncServer} Bean</li>
-     * </ul>
+     * 默认 STDIO 传输提供者。
+     * <p>当没有其他传输 Bean 时回退到 STDIO，通过 {@code @ConditionalOnMissingBean}
+     * 保证不会覆盖已由传输层配置类注册的 SSE/Streamable 传输提供者。
      */
     @Bean
-    @ConditionalOnBean(McpServerTransportProvider.class)
-    @ConditionalOnMissingBean(McpSyncServer.class)
-    @ConditionalOnProperty(
-            prefix = "lightr.ai.mcp.server",
-            name = "mode",
-            havingValue = "SYNC",
-            matchIfMissing = true
-    )
+    @ConditionalOnMissingBean
+    public McpServerTransportProviderBase stdioServerTransport(
+            @Qualifier("mcpServerObjectMapper") ObjectMapper objectMapper) {
+        return new StdioServerTransportProvider(new JacksonMcpJsonMapper(objectMapper));
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public McpSchema.ServerCapabilities.Builder capabilitiesBuilder() {
+        return McpSchema.ServerCapabilities.builder();
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = McpServerProperties.CONFIG_PREFIX, name = "type", havingValue = "SYNC", matchIfMissing = true)
     public McpSyncServer mcpSyncServer(
-            McpServerTransportProvider transportProvider,
-            McpServerProperties properties,
-            ApplicationContext applicationContext) {
+            McpServerTransportProviderBase transportProvider,
+            McpSchema.ServerCapabilities.Builder capabilitiesBuilder,
+            McpServerProperties props,
+            McpServerChangeNotificationProperties notifProps,
+            ObjectProvider<List<SyncToolSpecification>> tools,
+            ObjectProvider<List<SyncResourceSpecification>> resources,
+            ObjectProvider<List<SyncResourceTemplateSpecification>> resourceTemplates,
+            ObjectProvider<List<SyncPromptSpecification>> prompts,
+            ObjectProvider<List<SyncCompletionSpecification>> completions,
+            ObjectProvider<BiConsumer<McpSyncServerExchange, List<McpSchema.Root>>> rootsChangeConsumer,
+            Environment environment) {
 
-        log.info("创建同步 MCP Server: {}, 版本: {}, 传输类型: {}",
-                properties.getName(), properties.getVersion(), properties.getTransport());
+        McpSchema.Implementation serverInfo = new McpSchema.Implementation(props.getName(),
+                props.getVersion());
 
-        ToolScanResult scanResult = scanToolBeans(applicationContext);
-        logScanResult(scanResult);
-
-        // 合并两类工具的 SyncToolSpecification
-        List<McpServerFeatures.SyncToolSpecification> allSpecs = new ArrayList<>();
-
-        // @Tool Bean → ToolCallbacks.from() → toSyncToolSpecifications()
-        if (!scanResult.toolBeans.isEmpty()) {
-            allSpecs.addAll(McpToolUtils.toSyncToolSpecifications(
-                    ToolCallbacks.from(scanResult.toolBeans.toArray())));
+        McpServer.SyncSpecification serverBuilder;
+        if (transportProvider instanceof McpStreamableServerTransportProvider) {
+            serverBuilder = McpServer.sync((McpStreamableServerTransportProvider) transportProvider);
+        } else {
+            serverBuilder = McpServer.sync((McpServerTransportProvider) transportProvider);
         }
+        serverBuilder.serverInfo(serverInfo);
 
-        // @McpTool Bean → SyncMcpToolProvider
-        if (!scanResult.mcpToolBeans.isEmpty()) {
-            allSpecs.addAll(new SyncMcpToolProvider(scanResult.mcpToolBeans).getToolSpecifications());
-        }
-
-        McpSyncServer server = McpServer.sync(transportProvider)
-                .serverInfo(properties.getName(), properties.getVersion())
-                .capabilities(buildCapabilities(properties))
-                .tools(allSpecs)
-                .build();
-
-        log.info("同步 MCP Server 创建成功，注册工具数: {}", allSpecs.size());
-        return server;
-    }
-
-    /**
-     * 异步模式：创建 {@link McpAsyncServer}
-     *
-     * <p>条件：
-     * <ul>
-     *   <li>存在 {@link McpServerTransportProvider} Bean</li>
-     *   <li>{@code mode} 显式配置为 {@code ASYNC}</li>
-     *   <li>不存在已有的 {@link McpAsyncServer} Bean</li>
-     * </ul>
-     */
-    @Bean
-    @ConditionalOnBean(McpServerTransportProvider.class)
-    @ConditionalOnMissingBean(McpAsyncServer.class)
-    @ConditionalOnProperty(
-            prefix = "lightr.ai.mcp.server",
-            name = "mode",
-            havingValue = "ASYNC"
-    )
-    public McpAsyncServer mcpAsyncServer(
-            McpServerTransportProvider transportProvider,
-            McpServerProperties properties,
-            ApplicationContext applicationContext) {
-
-        log.info("创建异步 MCP Server: {}, 版本: {}, 传输类型: {}",
-                properties.getName(), properties.getVersion(), properties.getTransport());
-
-        ToolScanResult scanResult = scanToolBeans(applicationContext);
-        logScanResult(scanResult);
-
-        // 合并两类工具的 AsyncToolSpecification
-        List<McpServerFeatures.AsyncToolSpecification> allSpecs = new ArrayList<>();
-
-        // @Tool Bean → ToolCallbacks.from() → toAsyncToolSpecifications()
-        if (!scanResult.toolBeans.isEmpty()) {
-            allSpecs.addAll(McpToolUtils.toAsyncToolSpecifications(
-                    ToolCallbacks.from(scanResult.toolBeans.toArray())));
-        }
-
-        // @McpTool Bean → AsyncMcpToolProvider
-        if (!scanResult.mcpToolBeans.isEmpty()) {
-            allSpecs.addAll(new AsyncMcpToolProvider(scanResult.mcpToolBeans).getToolSpecifications());
-        }
-
-        McpAsyncServer server = McpServer.async(transportProvider)
-                .serverInfo(properties.getName(), properties.getVersion())
-                .capabilities(buildCapabilities(properties))
-                .tools(allSpecs)
-                .build();
-
-        log.info("异步 MCP Server 创建成功，注册工具数: {}", allSpecs.size());
-        return server;
-    }
-
-    private McpSchema.ServerCapabilities buildCapabilities(McpServerProperties properties) {
-        McpServerProperties.Capabilities caps = properties.getCapabilities();
-        McpSchema.ServerCapabilities.Builder builder = McpSchema.ServerCapabilities.builder();
-
-        if (caps.isTools())     builder.tools(true);
-        if (caps.isResources()) builder.resources(true, true);
-        if (caps.isPrompts())   builder.prompts(true);
-        if (caps.isLogging())   builder.logging();
-
-        return builder.build();
-    }
-
-    /**
-     * 扫描工具 Bean，按注解类型分组。
-     * <ul>
-     *   <li>{@code toolBeans} — 含有 {@code @Tool} 方法的 Bean</li>
-     *   <li>{@code mcpToolBeans} — 仅含 {@code @McpTool} 方法的 Bean</li>
-     * </ul>
-     * 两组互斥：同一 Bean 同时有 @Tool 和 @McpTool 时，归入 toolBeans（优先走 Spring AI 路径）。
-     */
-    private ToolScanResult scanToolBeans(ApplicationContext applicationContext) {
-        List<Object> toolBeans = new ArrayList<>();
-        List<Object> mcpToolBeans = new ArrayList<>();
-
-        for (String beanName : applicationContext.getBeanDefinitionNames()) {
-            try {
-                Object bean = applicationContext.getBean(beanName);
-                if (bean == null) continue;
-
-                Class<?> beanClass = bean.getClass();
-                boolean hasToolAnnotation = false;
-                boolean hasMcpToolAnnotation = false;
-
-                for (Method method : beanClass.getDeclaredMethods()) {
-                    if (method.isAnnotationPresent(Tool.class)) {
-                        hasToolAnnotation = true;
-                        log.debug("发现 @Tool 方法: {}.{}", beanClass.getSimpleName(), method.getName());
-                    }
-                    if (method.isAnnotationPresent(McpTool.class)) {
-                        hasMcpToolAnnotation = true;
-                        log.debug("发现 @McpTool 方法: {}.{}", beanClass.getSimpleName(), method.getName());
-                    }
-                }
-
-                if (hasToolAnnotation) {
-                    toolBeans.add(bean);
-                    log.debug("注册 @Tool Bean: {}", beanClass.getSimpleName());
-                } else if (hasMcpToolAnnotation) {
-                    mcpToolBeans.add(bean);
-                    log.debug("注册 @McpTool Bean: {}", beanClass.getSimpleName());
-                }
-            } catch (Exception e) {
-                log.trace("跳过 Bean: {}", beanName, e);
+        McpServerProperties.Capabilities caps = props.getCapabilities();
+        // 注册工具能力：向客户端声明支持工具调用，并根据配置决定是否发送工具变更通知
+        if (caps.isTool()) {
+            capabilitiesBuilder.tools(notifProps.isToolChangeNotification());
+            List<SyncToolSpecification> toolSpecs = new ArrayList<>(tools.stream().flatMap(List::stream).toList());
+            if (!CollectionUtils.isEmpty(toolSpecs)) {
+                serverBuilder.tools(toolSpecs);
+                log.info("Registered {} sync tools", toolSpecs.size());
             }
         }
 
-        return new ToolScanResult(toolBeans, mcpToolBeans);
-    }
+        if (caps.isResource()) {
+            capabilitiesBuilder.resources(false, notifProps.isResourceChangeNotification());
+            List<SyncResourceSpecification> resourceSpecs = resources.stream().flatMap(List::stream).toList();
+            if (!CollectionUtils.isEmpty(resourceSpecs)) {
+                serverBuilder.resources(resourceSpecs);
+                log.info("Registered {} sync resources", resourceSpecs.size());
+            }
+            List<SyncResourceTemplateSpecification> templateSpecs = resourceTemplates.stream().flatMap(List::stream).toList();
+            if (!CollectionUtils.isEmpty(templateSpecs)) {
+                serverBuilder.resourceTemplates(templateSpecs);
+                log.info("Registered {} sync resource templates", templateSpecs.size());
+            }
+        }
 
-    private void logScanResult(ToolScanResult result) {
-        int total = result.toolBeans.size() + result.mcpToolBeans.size();
-        if (total == 0) {
-            log.warn("未找到任何工具 Bean（@Tool 或 @McpTool）");
+        if (caps.isPrompt()) {
+            capabilitiesBuilder.prompts(notifProps.isPromptChangeNotification());
+            List<SyncPromptSpecification> promptSpecs = prompts.stream().flatMap(List::stream).toList();
+            if (!CollectionUtils.isEmpty(promptSpecs)) {
+                serverBuilder.prompts(promptSpecs);
+                log.info("Registered {} sync prompts", promptSpecs.size());
+            }
+        }
+
+        if (caps.isCompletion()) {
+            capabilitiesBuilder.completions();
+            List<SyncCompletionSpecification> completionSpecs = completions.stream().flatMap(List::stream).toList();
+            if (!CollectionUtils.isEmpty(completionSpecs)) {
+                serverBuilder.completions(completionSpecs);
+                log.info("Registered {} sync completions", completionSpecs.size());
+            }
+        }
+        // 注册根目录变更处理器（可选）：客户端工作目录发生变化时回调
+        rootsChangeConsumer.ifAvailable(consumer -> {
+            serverBuilder.rootsChangeHandler(consumer);
+            log.info("Registered roots change consumer");
+        });
+
+        serverBuilder.capabilities(capabilitiesBuilder.build());
+        serverBuilder.instructions(props.getInstructions());
+        serverBuilder.requestTimeout(props.getRequestTimeout());
+
+        if (environment instanceof StandardServletEnvironment) {
+            serverBuilder.immediateExecution(true);
+        }
+
+        log.info("McpSyncServer created: {} v{}", props.getName(), props.getVersion());
+        return serverBuilder.build();
+    }
+    /**
+     * 创建异步有状态 MCP 服务器。
+     *
+     * <p>与同步版本逻辑相同，区别在于所有规格类型为 Async 变体，
+     * rootsChangeHandler 需包装为返回 {@link Mono} 的函数。
+     */
+    @Bean
+    @ConditionalOnProperty(prefix = McpServerProperties.CONFIG_PREFIX, name = "type", havingValue = "ASYNC")
+    public McpAsyncServer mcpAsyncServer(
+            McpServerTransportProviderBase transportProvider,
+            McpSchema.ServerCapabilities.Builder capabilitiesBuilder,
+            McpServerProperties props,
+            McpServerChangeNotificationProperties notifProps,
+            ObjectProvider<List<AsyncToolSpecification>> tools,
+            ObjectProvider<List<AsyncResourceSpecification>> resources,
+            ObjectProvider<List<AsyncResourceTemplateSpecification>> resourceTemplates,
+            ObjectProvider<List<AsyncPromptSpecification>> prompts,
+            ObjectProvider<List<AsyncCompletionSpecification>> completions,
+            ObjectProvider<BiConsumer<McpAsyncServerExchange, List<McpSchema.Root>>> rootsChangeConsumer) {
+
+        McpSchema.Implementation serverInfo = new McpSchema.Implementation(props.getName(), props.getVersion());
+
+        McpServer.AsyncSpecification serverBuilder;
+        if (transportProvider instanceof McpStreamableServerTransportProvider) {
+            serverBuilder = McpServer.async((McpStreamableServerTransportProvider) transportProvider);
         } else {
-            log.info("发现工具 Bean: @Tool={}, @McpTool={}", result.toolBeans.size(), result.mcpToolBeans.size());
+            serverBuilder = McpServer.async((McpServerTransportProvider) transportProvider);
         }
+        serverBuilder.serverInfo(serverInfo);
+
+        McpServerProperties.Capabilities caps = props.getCapabilities();
+
+        if (caps.isTool()) {
+            capabilitiesBuilder.tools(notifProps.isToolChangeNotification());
+            List<AsyncToolSpecification> toolSpecs = new ArrayList<>(tools.stream().flatMap(List::stream).toList());
+            if (!CollectionUtils.isEmpty(toolSpecs)) {
+                serverBuilder.tools(toolSpecs);
+                log.info("Registered {} async tools", toolSpecs.size());
+            }
+        }
+
+        if (caps.isResource()) {
+            capabilitiesBuilder.resources(false, notifProps.isResourceChangeNotification());
+            List<AsyncResourceSpecification> resourceSpecs = resources.stream().flatMap(List::stream).toList();
+            if (!CollectionUtils.isEmpty(resourceSpecs)) {
+                serverBuilder.resources(resourceSpecs);
+                log.info("Registered {} async resources", resourceSpecs.size());
+            }
+            List<AsyncResourceTemplateSpecification> templateSpecs = resourceTemplates.stream().flatMap(List::stream).toList();
+            if (!CollectionUtils.isEmpty(templateSpecs)) {
+                serverBuilder.resourceTemplates(templateSpecs);
+                log.info("Registered {} async resource templates", templateSpecs.size());
+            }
+        }
+
+        if (caps.isPrompt()) {
+            capabilitiesBuilder.prompts(notifProps.isPromptChangeNotification());
+            List<AsyncPromptSpecification> promptSpecs = prompts.stream().flatMap(List::stream).toList();
+            if (!CollectionUtils.isEmpty(promptSpecs)) {
+                serverBuilder.prompts(promptSpecs);
+                log.info("Registered {} async prompts", promptSpecs.size());
+            }
+        }
+
+        if (caps.isCompletion()) {
+            capabilitiesBuilder.completions();
+            List<AsyncCompletionSpecification> completionSpecs = completions.stream().flatMap(List::stream).toList();
+            if (!CollectionUtils.isEmpty(completionSpecs)) {
+                serverBuilder.completions(completionSpecs);
+                log.info("Registered {} async completions", completionSpecs.size());
+            }
+        }
+
+        rootsChangeConsumer.ifAvailable(consumer -> {
+            BiFunction<McpAsyncServerExchange, List<McpSchema.Root>, Mono<Void>> asyncConsumer =
+                    (exchange, roots) -> {
+                        consumer.accept(exchange, roots);
+                        return Mono.empty();
+                    };
+            serverBuilder.rootsChangeHandler(asyncConsumer);
+            log.info("Registered roots change consumer");
+        });
+
+        serverBuilder.capabilities(capabilitiesBuilder.build());
+        serverBuilder.instructions(props.getInstructions());
+        serverBuilder.requestTimeout(props.getRequestTimeout());
+
+        log.info("McpAsyncServer created: {} v{}", props.getName(), props.getVersion());
+        return serverBuilder.build();
     }
 
-    private static class ToolScanResult {
-        final List<Object> toolBeans;
-        final List<Object> mcpToolBeans;
-
-        ToolScanResult(List<Object> toolBeans, List<Object> mcpToolBeans) {
-            this.toolBeans = toolBeans;
-            this.mcpToolBeans = mcpToolBeans;
+    public static class NonStatelessCondition extends AnyNestedCondition {
+        public NonStatelessCondition() {
+            super(ConfigurationPhase.PARSE_CONFIGURATION);
         }
+
+        @ConditionalOnProperty(prefix = McpServerProperties.CONFIG_PREFIX, name = "transport", havingValue = "SSE", matchIfMissing = true)
+        static class SseCondition {}
+
+        @ConditionalOnProperty(prefix = McpServerProperties.CONFIG_PREFIX, name = "transport", havingValue = "STREAMABLE")
+        static class StreamableCondition {}
+
+        @ConditionalOnProperty(prefix = McpServerProperties.CONFIG_PREFIX, name = "transport", havingValue = "STDIO")
+        static class StdioCondition {}
     }
 }
+

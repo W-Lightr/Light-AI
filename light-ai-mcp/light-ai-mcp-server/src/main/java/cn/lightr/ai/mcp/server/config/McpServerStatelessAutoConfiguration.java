@@ -1,65 +1,53 @@
 package cn.lightr.ai.mcp.server.config;
 
+import cn.lightr.ai.mcp.server.properties.McpServerProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.transport.WebMvcStatelessServerTransport;
 import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.spec.McpStatelessServerTransport;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 
 /**
- * MCP Server Stateless HTTP传输自动配置
- * 参考 Spring AI 官方 McpServerStatelessWebMvcAutoConfiguration
+ * MCP Server Stateless HTTP 传输层自动配置。
  *
- * <p>当满足以下条件时激活：
- * <ul>
- * <li>McpSchema 类在 classpath 中</li>
- * <li>lightr.ai.mcp.server.transport 配置为 STATELESS</li>
- * <li>lightr.ai.mcp.server.enabled 为 true（默认）</li>
- * </ul>
+ * <p>仅负责创建 {@link WebMvcStatelessServerTransport} 传输对象和对应的路由函数，
+ * 服务器实例的创建由 {@link McpServerCoreStatelessAutoConfiguration} 负责。
+ *
+ * <p>激活条件：{@code lightr.ai.mcp.server.transport=STATELESS} 且服务器已启用。
  *
  * @author Lightr
- * @see McpServerProperties
- * @see WebMvcStatelessServerTransport
  */
-@AutoConfiguration(before = McpServerCoreAutoConfiguration.class)
+@AutoConfiguration(before = McpServerCoreStatelessAutoConfiguration.class)
 @ConditionalOnClass(McpSchema.class)
 @EnableConfigurationProperties(McpServerProperties.class)
-@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "transport", havingValue = "STATELESS")
-@ConditionalOnProperty(prefix = "lightr.ai.mcp.server", name = "enabled", havingValue = "true")
+@Conditional(McpServerStatelessCondition.class)
 public class McpServerStatelessAutoConfiguration {
 
-    /**
-     * 创建 Stateless 传输
-     */
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(McpStatelessServerTransport.class)
     public WebMvcStatelessServerTransport webMvcStatelessServerTransport(
             @Qualifier("mcpServerObjectMapper") ObjectMapper objectMapper,
             McpServerProperties properties) {
 
-        McpServerProperties.StatelessProperties statelessProps = properties.getStateless();
-
         return WebMvcStatelessServerTransport.builder()
                 .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
-                .messageEndpoint(statelessProps.getMcpEndpoint())
+                .messageEndpoint(properties.getStateless().getMcpEndpoint())
                 .build();
     }
 
-    /**
-     * 创建 Stateless 路由函数
-     */
     @Bean
     @ConditionalOnMissingBean(name = "webMvcStatelessServerRouterFunction")
     public RouterFunction<ServerResponse> webMvcStatelessServerRouterFunction(
-            WebMvcStatelessServerTransport webMvcStatelessTransport) {
-        return webMvcStatelessTransport.getRouterFunction();
+            WebMvcStatelessServerTransport transport) {
+        return transport.getRouterFunction();
     }
 }
