@@ -319,10 +319,13 @@ public class McpClientAutoConfiguration {
 	 * <li>Server count and connection status
 	 * <li>Tool, resource, and prompt counts
 	 * <li>Server implementation details
+	 * <li>Server type (initialized vs dynamic)
+	 * <li>Server capabilities (supported operations)
 	 * </ul>
 	 * @param commonProperties common MCP client properties
 	 * @param syncClientsProvider provider of sync clients
 	 * @param asyncClientsProvider provider of async clients
+	 * @param serverManager MCP server manager for type and status information
 	 * @return the MCP server information service
 	 */
 	@Bean
@@ -330,10 +333,11 @@ public class McpClientAutoConfiguration {
 	public McpServerInfoService mcpServerInfoService(
 			McpClientCommonProperties commonProperties,
 			ObjectProvider<List<McpSyncClient>> syncClientsProvider,
-			ObjectProvider<List<McpAsyncClient>> asyncClientsProvider) {
+			ObjectProvider<List<McpAsyncClient>> asyncClientsProvider,
+			McpServerManager serverManager) {
 		List<McpSyncClient> syncClients = syncClientsProvider.getIfAvailable();
 		List<McpAsyncClient> asyncClients = asyncClientsProvider.getIfAvailable();
-		return new McpServerInfoService(commonProperties.getType(), syncClients, asyncClients);
+		return new McpServerInfoService(commonProperties.getType(), syncClients, asyncClients, serverManager);
 	}
 
 	/**
@@ -344,7 +348,7 @@ public class McpClientAutoConfiguration {
 	 * <ul>
 	 * <li>Add new MCP server connections at runtime
 	 * <li>Remove existing server connections
-	 * <li>Reconnect to servers
+	 * <li>Start/Stop/Restart servers
 	 * <li>Manage server lifecycle
 	 * </ul>
 	 * @param commonProperties common MCP client properties
@@ -354,6 +358,7 @@ public class McpClientAutoConfiguration {
 	 * @param asyncHandlersRegistry async handlers registry
 	 * @param syncClientsProvider provider of sync clients
 	 * @param asyncClientsProvider provider of async clients
+	 * @param transportsProvider provider of named transports
 	 * @return the MCP server manager
 	 */
 	@Bean
@@ -365,9 +370,13 @@ public class McpClientAutoConfiguration {
 			ObjectProvider<ClientMcpSyncHandlersRegistry> syncHandlersRegistry,
 			ObjectProvider<ClientMcpAsyncHandlersRegistry> asyncHandlersRegistry,
 			ObjectProvider<List<McpSyncClient>> syncClientsProvider,
-			ObjectProvider<List<McpAsyncClient>> asyncClientsProvider) {
+			ObjectProvider<List<McpAsyncClient>> asyncClientsProvider,
+			ObjectProvider<List<NamedClientMcpTransport>> transportsProvider) {
 		List<McpSyncClient> syncClients = syncClientsProvider.getIfAvailable();
 		List<McpAsyncClient> asyncClients = asyncClientsProvider.getIfAvailable();
+		List<NamedClientMcpTransport> transports = transportsProvider.stream()
+				.flatMap(List::stream)
+				.toList();
 		return new McpServerManager(
 				commonProperties,
 				syncClientConfigurer.getIfAvailable(),
@@ -375,7 +384,8 @@ public class McpClientAutoConfiguration {
 				syncHandlersRegistry.getIfAvailable(),
 				asyncHandlersRegistry.getIfAvailable(),
 				syncClients,
-				asyncClients
+				asyncClients,
+				transports
 		);
 	}
 

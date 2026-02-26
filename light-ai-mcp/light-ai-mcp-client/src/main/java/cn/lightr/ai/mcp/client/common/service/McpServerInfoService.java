@@ -48,14 +48,18 @@ public class McpServerInfoService {
 
 	private final List<McpAsyncClient> asyncClients;
 
+	private final McpServerManager serverManager;
+
 	private final Map<String, McpServerInfo> serverInfoCache = new ConcurrentHashMap<>();
 
 	public McpServerInfoService(McpClientCommonProperties.ClientType clientType,
 			List<McpSyncClient> syncClients,
-			List<McpAsyncClient> asyncClients) {
+			List<McpAsyncClient> asyncClients,
+			McpServerManager serverManager) {
 		this.clientType = clientType;
 		this.syncClients = syncClients != null ? syncClients : Collections.emptyList();
 		this.asyncClients = asyncClients != null ? asyncClients : Collections.emptyList();
+		this.serverManager = serverManager;
 	}
 
 	/**
@@ -204,15 +208,27 @@ public class McpServerInfoService {
 					? new McpServerInfo.ServerImplementation(serverImpl.name(), serverImpl.version())
 					: new McpServerInfo.ServerImplementation("Unknown", "Unknown");
 
+			// 获取服务器类型和能力
+			McpServerInfo.ServerType serverType = serverManager != null 
+					? serverManager.getServerType(serverName) 
+					: McpServerInfo.ServerType.INITIALIZED;
+			boolean isRunning = serverManager != null && serverManager.isServerRunning(serverName);
+			
+			McpServerInfo.ServerCapabilities capabilities = serverType == McpServerInfo.ServerType.DYNAMIC
+					? McpServerInfo.ServerCapabilities.forDynamicServer(isRunning)
+					: McpServerInfo.ServerCapabilities.forInitializedServer(isRunning);
+
 			return new McpServerInfo(
 					serverName,
+					serverType,
 					connected,
 					initialized,
 					tools.size(),
 					resources.size(),
 					prompts.size(),
 					toolNames,
-					serverInfo
+					serverInfo,
+					capabilities
 			);
 		} catch (Exception e) {
 			logger.error("Failed to build server info for sync client", e);
@@ -268,15 +284,27 @@ public class McpServerInfoService {
 					? new McpServerInfo.ServerImplementation(serverImpl.name(), serverImpl.version())
 					: new McpServerInfo.ServerImplementation("Unknown", "Unknown");
 
+			// 获取服务器类型和能力
+			McpServerInfo.ServerType serverType = serverManager != null 
+					? serverManager.getServerType(serverName) 
+					: McpServerInfo.ServerType.INITIALIZED;
+			boolean isRunning = serverManager != null && serverManager.isServerRunning(serverName);
+			
+			McpServerInfo.ServerCapabilities capabilities = serverType == McpServerInfo.ServerType.DYNAMIC
+					? McpServerInfo.ServerCapabilities.forDynamicServer(isRunning)
+					: McpServerInfo.ServerCapabilities.forInitializedServer(isRunning);
+
 			return new McpServerInfo(
 					serverName,
+					serverType,
 					connected,
 					initialized,
 					tools.size(),
 					resources.size(),
 					prompts.size(),
 					toolNames,
-					serverInfo
+					serverInfo,
+					capabilities
 			);
 		} catch (Exception e) {
 			logger.error("Failed to build server info for async client", e);
@@ -287,13 +315,15 @@ public class McpServerInfoService {
 	private McpServerInfo buildErrorServerInfo(String serverName) {
 		return new McpServerInfo(
 				serverName,
+				McpServerInfo.ServerType.INITIALIZED,
 				false,
 				false,
 				0,
 				0,
 				0,
 				Collections.emptyList(),
-				new McpServerInfo.ServerImplementation("Error", "Error")
+				new McpServerInfo.ServerImplementation("Error", "Error"),
+				new McpServerInfo.ServerCapabilities(false, false, false, false)
 		);
 	}
 
