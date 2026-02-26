@@ -31,7 +31,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(McpClientCommonProperties.CONFIG_PREFIX)
 public class McpClientCommonProperties {
 
-	public static final String CONFIG_PREFIX = "spring.ai.mcp.client";
+	public static final String CONFIG_PREFIX = "lightr.ai.mcp.client";
 
 	/**
 	 * Enable/disable the MCP client.
@@ -43,7 +43,7 @@ public class McpClientCommonProperties {
 	/**
 	 * The name of the MCP client instance.
 	 */
-	private String name = "spring-ai-mcp-client";
+	private String name = "mcp-client";
 
 	/**
 	 * The version of the MCP client instance.

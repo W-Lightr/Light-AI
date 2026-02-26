@@ -44,7 +44,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(McpStreamableHttpClientProperties.CONFIG_PREFIX)
 public class McpStreamableHttpClientProperties {
 
-	public static final String CONFIG_PREFIX = "spring.ai.mcp.client.streamable-http";
+	public static final String CONFIG_PREFIX = "lightr.ai.mcp.client.streamable-http";
 
 	/**
 	 * Map of named Streamable Http connection configurations.

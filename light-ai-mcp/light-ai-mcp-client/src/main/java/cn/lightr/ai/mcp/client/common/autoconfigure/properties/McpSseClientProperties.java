@@ -59,7 +59,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(McpSseClientProperties.CONFIG_PREFIX)
 public class McpSseClientProperties {
 
-	public static final String CONFIG_PREFIX = "spring.ai.mcp.client.sse";
+	public static final String CONFIG_PREFIX = "lightr.ai.mcp.client.sse";
 
 	/**
 	 * Map of named SSE connection configurations.

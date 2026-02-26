@@ -24,7 +24,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = McpClientAnnotationScannerProperties.CONFIG_PREFIX)
 public class McpClientAnnotationScannerProperties {
 
-	public static final String CONFIG_PREFIX = "spring.ai.mcp.client.annotation-scanner";
+	public static final String CONFIG_PREFIX = "lightr.ai.mcp.client.annotation-scanner";
 
 	private boolean enabled = true;
 

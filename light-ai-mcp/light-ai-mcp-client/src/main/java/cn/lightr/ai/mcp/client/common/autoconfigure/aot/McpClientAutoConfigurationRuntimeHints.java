@@ -34,7 +34,7 @@ public class McpClientAutoConfigurationRuntimeHints implements RuntimeHintsRegis
 		hints.resources().registerPattern("**.json");
 
 		var mcs = MemberCategory.values();
-		for (var tr : findJsonAnnotatedClassesInPackage("org.springframework.ai.mcp.client.common.autoconfigure")) {
+		for (var tr : findJsonAnnotatedClassesInPackage("cn.lightr.ai.mcp.client.common.autoconfigure")) {
 			hints.reflection().registerType(tr, mcs);
 		}
 	}

@@ -43,7 +43,7 @@ import org.springframework.core.io.Resource;
 @ConfigurationProperties(McpStdioClientProperties.CONFIG_PREFIX)
 public class McpStdioClientProperties {
 
-	public static final String CONFIG_PREFIX = "spring.ai.mcp.client.stdio";
+	public static final String CONFIG_PREFIX = "lightr.ai.mcp.client.stdio";
 
 	/**
 	 * Resource containing the MCP servers configuration.
