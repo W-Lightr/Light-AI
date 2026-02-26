@@ -19,6 +19,7 @@ package cn.lightr.ai.mcp.client.common.autoconfigure;
 import java.util.ArrayList;
 import java.util.List;
 
+import cn.lightr.ai.mcp.client.common.autoconfigure.configurer.McpSyncClientConfigurer;
 import cn.lightr.ai.mcp.client.common.autoconfigure.properties.McpClientCommonProperties;
 import io.modelcontextprotocol.client.McpAsyncClient;
 import io.modelcontextprotocol.client.McpClient;
@@ -28,7 +29,8 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.springframework.ai.mcp.annotation.spring.ClientMcpAsyncHandlersRegistry;
 import org.springframework.ai.mcp.annotation.spring.ClientMcpSyncHandlersRegistry;
 import cn.lightr.ai.mcp.client.common.autoconfigure.configurer.McpAsyncClientConfigurer;
-import cn.lightr.ai.mcp.client.common.autoconfigure.configurer.McpSyncClientConfigurer;
+import cn.lightr.ai.mcp.client.common.service.McpServerInfoService;
+import cn.lightr.ai.mcp.client.common.service.McpServerManager;
 import org.springframework.ai.mcp.customizer.McpAsyncClientCustomizer;
 import org.springframework.ai.mcp.customizer.McpSyncClientCustomizer;
 import org.springframework.beans.factory.ObjectProvider;
@@ -156,9 +158,9 @@ public class McpClientAutoConfiguration {
 	@ConditionalOnProperty(prefix = McpClientCommonProperties.CONFIG_PREFIX, name = "type", havingValue = "SYNC",
 			matchIfMissing = true)
 	public List<McpSyncClient> mcpSyncClients(McpSyncClientConfigurer mcpSyncClientConfigurer,
-			McpClientCommonProperties commonProperties,
-			ObjectProvider<List<NamedClientMcpTransport>> transportsProvider,
-			ObjectProvider<ClientMcpSyncHandlersRegistry> clientMcpSyncHandlersRegistry) {
+											  McpClientCommonProperties commonProperties,
+											  ObjectProvider<List<NamedClientMcpTransport>> transportsProvider,
+											  ObjectProvider<ClientMcpSyncHandlersRegistry> clientMcpSyncHandlersRegistry) {
 
 		List<McpSyncClient> mcpSyncClients = new ArrayList<>();
 
@@ -304,6 +306,77 @@ public class McpClientAutoConfiguration {
 	@ConditionalOnProperty(prefix = McpClientCommonProperties.CONFIG_PREFIX, name = "type", havingValue = "ASYNC")
 	McpAsyncClientConfigurer mcpAsyncClientConfigurer(ObjectProvider<McpAsyncClientCustomizer> customizerProvider) {
 		return new McpAsyncClientConfigurer(customizerProvider.orderedStream().toList());
+	}
+
+	// MCP Server Management Services
+
+	/**
+	 * Creates the MCP server information service.
+	 *
+	 * <p>
+	 * This service provides information about connected MCP servers, including:
+	 * <ul>
+	 * <li>Server count and connection status
+	 * <li>Tool, resource, and prompt counts
+	 * <li>Server implementation details
+	 * </ul>
+	 * @param commonProperties common MCP client properties
+	 * @param syncClientsProvider provider of sync clients
+	 * @param asyncClientsProvider provider of async clients
+	 * @return the MCP server information service
+	 */
+	@Bean
+	@ConditionalOnMissingBean
+	public McpServerInfoService mcpServerInfoService(
+			McpClientCommonProperties commonProperties,
+			ObjectProvider<List<McpSyncClient>> syncClientsProvider,
+			ObjectProvider<List<McpAsyncClient>> asyncClientsProvider) {
+		List<McpSyncClient> syncClients = syncClientsProvider.getIfAvailable();
+		List<McpAsyncClient> asyncClients = asyncClientsProvider.getIfAvailable();
+		return new McpServerInfoService(commonProperties.getType(), syncClients, asyncClients);
+	}
+
+	/**
+	 * Creates the MCP server manager for dynamic server management.
+	 *
+	 * <p>
+	 * This manager provides capabilities to:
+	 * <ul>
+	 * <li>Add new MCP server connections at runtime
+	 * <li>Remove existing server connections
+	 * <li>Reconnect to servers
+	 * <li>Manage server lifecycle
+	 * </ul>
+	 * @param commonProperties common MCP client properties
+	 * @param syncClientConfigurer sync client configurer
+	 * @param asyncClientConfigurer async client configurer
+	 * @param syncHandlersRegistry sync handlers registry
+	 * @param asyncHandlersRegistry async handlers registry
+	 * @param syncClientsProvider provider of sync clients
+	 * @param asyncClientsProvider provider of async clients
+	 * @return the MCP server manager
+	 */
+	@Bean
+	@ConditionalOnMissingBean
+	public McpServerManager mcpServerManager(
+			McpClientCommonProperties commonProperties,
+			ObjectProvider<McpSyncClientConfigurer> syncClientConfigurer,
+			ObjectProvider<McpAsyncClientConfigurer> asyncClientConfigurer,
+			ObjectProvider<ClientMcpSyncHandlersRegistry> syncHandlersRegistry,
+			ObjectProvider<ClientMcpAsyncHandlersRegistry> asyncHandlersRegistry,
+			ObjectProvider<List<McpSyncClient>> syncClientsProvider,
+			ObjectProvider<List<McpAsyncClient>> asyncClientsProvider) {
+		List<McpSyncClient> syncClients = syncClientsProvider.getIfAvailable();
+		List<McpAsyncClient> asyncClients = asyncClientsProvider.getIfAvailable();
+		return new McpServerManager(
+				commonProperties,
+				syncClientConfigurer.getIfAvailable(),
+				asyncClientConfigurer.getIfAvailable(),
+				syncHandlersRegistry.getIfAvailable(),
+				asyncHandlersRegistry.getIfAvailable(),
+				syncClients,
+				asyncClients
+		);
 	}
 
 	/**

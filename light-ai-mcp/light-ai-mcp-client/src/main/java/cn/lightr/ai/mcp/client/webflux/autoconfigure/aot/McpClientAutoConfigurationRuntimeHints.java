@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package cn.lightr.ai.mcp.client.httpclient.autoconfigure.aot;
+package org.springframework.ai.mcp.client.webflux.autoconfigure.aot;
 
 import org.springframework.aot.hint.MemberCategory;
 import org.springframework.aot.hint.RuntimeHints;
@@ -25,7 +25,6 @@ import static org.springframework.ai.aot.AiRuntimeHints.findJsonAnnotatedClasses
 /**
  * @author Josh Long
  * @author Soby Chacko
- * @author Christian Tzolov
  */
 public class McpClientAutoConfigurationRuntimeHints implements RuntimeHintsRegistrar {
 
@@ -34,7 +33,7 @@ public class McpClientAutoConfigurationRuntimeHints implements RuntimeHintsRegis
 		hints.resources().registerPattern("**.json");
 
 		var mcs = MemberCategory.values();
-		for (var tr : findJsonAnnotatedClassesInPackage("cn.lightr.ai.mcp.client.httpclient.autoconfigure")) {
+		for (var tr : findJsonAnnotatedClassesInPackage("org.springframework.ai.mcp.client.webflux.autoconfigure")) {
 			hints.reflection().registerType(tr, mcs);
 		}
 	}

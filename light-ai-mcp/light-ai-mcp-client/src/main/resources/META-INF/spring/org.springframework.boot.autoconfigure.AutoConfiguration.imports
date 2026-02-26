@@ -1,6 +1,9 @@
 # http
-cn.lightr.ai.mcp.client.httpclient.autoconfigure.SseHttpClientTransportAutoConfiguration
-cn.lightr.ai.mcp.client.httpclient.autoconfigure.StreamableHttpHttpClientTransportAutoConfiguration
+#cn.lightr.ai.mcp.client.httpclient.autoconfigure.SseHttpClientTransportAutoConfiguration
+#cn.lightr.ai.mcp.client.httpclient.autoconfigure.StreamableHttpHttpClientTransportAutoConfiguration
+# webflux
+cn.lightr.ai.mcp.client.webflux.autoconfigure.SseWebFluxTransportAutoConfiguration
+cn.lightr.ai.mcp.client.webflux.autoconfigure.StreamableHttpWebFluxTransportAutoConfiguration
 # common
 cn.lightr.ai.mcp.client.common.autoconfigure.StdioTransportAutoConfiguration
 cn.lightr.ai.mcp.client.common.autoconfigure.McpClientAutoConfiguration
