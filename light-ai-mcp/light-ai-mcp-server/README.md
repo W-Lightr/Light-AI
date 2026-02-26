@@ -221,10 +221,74 @@ lightr:
     mcp:
       server:
         capabilities:
-          tools: true       # 工具调用（默认开启）
-          resources: false  # 资源访问（默认关闭）
-          prompts: false    # 提示词（默认关闭）
+          tool: true        # 工具调用（默认开启）
+          resource: false   # 资源访问（默认关闭）
+          prompt: false     # 提示词（默认关闭）
+          completion: false # 补全（默认关闭）
           logging: true     # 日志记录（默认开启）
+```
+
+---
+
+## 工具注解扫描配置
+
+### @Tool 注解自动扫描
+
+默认启用，自动扫描所有 Bean 中的 `@Tool` 注解方法：
+
+```yaml
+lightr:
+  ai:
+    mcp:
+      server:
+        tool-annotation-scanner:
+          enabled: true  # 默认启用
+```
+
+如需禁用自动扫描，改为手动注册：
+
+```yaml
+lightr:
+  ai:
+    mcp:
+      server:
+        tool-annotation-scanner:
+          enabled: false
+```
+
+手动注册示例：
+
+```java
+import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.method.MethodToolCallbackProvider;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class ManualToolConfiguration {
+
+    @Bean
+    public ToolCallbackProvider weatherTools(WeatherService weatherService) {
+        return MethodToolCallbackProvider.builder()
+                .toolObjects(weatherService)
+                .build();
+    }
+}
+```
+
+### 工具响应 MIME 类型配置
+
+可为特定工具指定响应内容类型：
+
+```yaml
+lightr:
+  ai:
+    mcp:
+      server:
+        tool-response-mime-type:
+          getImage: "image/png"
+          readFile: "text/plain"
+          downloadPdf: "application/pdf"
 ```
 
 ---
@@ -252,7 +316,7 @@ lightr:
         transport: STREAMABLE
         name: weather-mcp-server
         version: 1.0.0
-        mode: SYNC
+        type: SYNC
         streamable-http:
           mcp-endpoint: /mcp
         capabilities:
@@ -281,8 +345,10 @@ lightr:
 | `lightr.ai.mcp.server.enabled` | boolean | `true` | 是否启用 MCP Server |
 | `lightr.ai.mcp.server.name` | String | `MCP Server` | 服务器名称 |
 | `lightr.ai.mcp.server.version` | String | `1.0.0` | 服务器版本 |
+| `lightr.ai.mcp.server.instructions` | String | `null` | 服务器说明，提供给客户端的交互指引 |
 | `lightr.ai.mcp.server.transport` | Enum | `SSE` | 传输方式：`SSE` / `STREAMABLE` / `STATELESS` / `STDIO` |
-| `lightr.ai.mcp.server.type` | Enum | `SYNC` | 服务器模式：`SYNC` / `ASYNC` |
+| `lightr.ai.mcp.server.type` | Enum | `SYNC` | 服务器 API 类型：`SYNC` / `ASYNC` |
+| `lightr.ai.mcp.server.request-timeout` | Duration | `20s` | 请求超时时长 |
 | `lightr.ai.mcp.server.sse.base-url` | String | `""` | SSE 基础 URL |
 | `lightr.ai.mcp.server.sse.sse-endpoint` | String | `/sse` | SSE 连接端点 |
 | `lightr.ai.mcp.server.sse.sse-message-endpoint` | String | `/message` | SSE 消息端点 |
@@ -291,7 +357,84 @@ lightr:
 | `lightr.ai.mcp.server.streamable-http.keep-alive-interval` | Duration | `30s` | 保活间隔 |
 | `lightr.ai.mcp.server.streamable-http.disallow-delete` | boolean | `false` | 是否禁止 DELETE 请求 |
 | `lightr.ai.mcp.server.stateless.mcp-endpoint` | String | `/mcp` | Stateless HTTP 端点 |
-| `lightr.ai.mcp.server.capabilities.tools` | boolean | `true` | 是否启用工具能力 |
-| `lightr.ai.mcp.server.capabilities.resources` | boolean | `false` | 是否启用资源能力 |
-| `lightr.ai.mcp.server.capabilities.prompts` | boolean | `false` | 是否启用提示词能力 |
+| `lightr.ai.mcp.server.capabilities.tool` | boolean | `true` | 是否启用工具能力 |
+| `lightr.ai.mcp.server.capabilities.resource` | boolean | `false` | 是否启用资源能力 |
+| `lightr.ai.mcp.server.capabilities.prompt` | boolean | `false` | 是否启用提示词能力 |
+| `lightr.ai.mcp.server.capabilities.completion` | boolean | `false` | 是否启用补全能力 |
 | `lightr.ai.mcp.server.capabilities.logging` | boolean | `true` | 是否启用日志能力 |
+| `lightr.ai.mcp.server.tool-annotation-scanner.enabled` | boolean | `true` | 是否启用 @Tool 注解自动扫描 |
+| `lightr.ai.mcp.server.tool-response-mime-type.*` | Map | `{}` | 按工具名指定响应 MIME 类型 |
+
+---
+
+## 高级配置
+
+### 禁用特定自动配置
+
+如需完全自定义 MCP Server 配置，可以禁用特定的自动配置：
+
+```yaml
+spring:
+  autoconfigure:
+    exclude:
+      - cn.lightr.ai.mcp.server.config.ToolAnnotationScannerAutoConfiguration
+      - cn.lightr.ai.mcp.server.annotations.McpServerAnnotationScannerAutoConfiguration
+```
+
+### 调试日志
+
+启用 DEBUG 日志查看详细的工具注册过程：
+
+```yaml
+logging:
+  level:
+    cn.lightr.ai.mcp.server: DEBUG
+```
+
+---
+
+## 常见问题
+
+### 1. @Tool 和 @McpTool 有什么区别？
+
+| 特性 | @Tool (Spring AI) | @McpTool (Spring AI Community) |
+|------|-------------------|--------------------------------|
+| 来源 | spring-ai-model | spring-ai-mcp-annotations |
+| 通用性 | 可用于非 MCP 场景 | 专为 MCP 设计 |
+| 转换方式 | MethodToolCallbackProvider → ToolCallback → ToolSpecification | 直接转换为 ToolSpecification |
+| 推荐场景 | 需要在多个场景复用工具 | 仅用于 MCP Server |
+
+### 2. 如何查看已注册的工具？
+
+启用 DEBUG 日志后，启动时会输出：
+
+```
+DEBUG c.l.a.m.s.c.ToolAnnotationScannerAutoConfiguration : Registered ToolCallbackProvider for bean 'weatherService' with 2 @Tool methods
+INFO  c.l.a.m.s.c.ToolAnnotationScannerAutoConfiguration : Registered 2 ToolCallbackProvider(s) from @Tool annotations
+```
+
+### 3. 工具名称冲突如何处理？
+
+如果多个来源定义了同名工具，按以下优先级保留：
+1. 先注册的 ToolCallbackProvider
+2. 先扫描到的 @Tool 或 @McpTool 方法
+
+建议使用唯一的工具名称避免冲突。
+
+### 4. 如何支持复杂参数类型？
+
+工具方法的参数和返回值必须支持 JSON 序列化：
+
+```java
+@Tool(description = "创建用户")
+public User createUser(UserRequest request) {
+    return new User(request.getName(), request.getEmail());
+}
+
+// UserRequest 和 User 必须是可序列化的 POJO
+public class UserRequest {
+    private String name;
+    private String email;
+    // getters and setters
+}
+```
