@@ -1,0 +1,4 @@
+org.springframework.aot.hint.RuntimeHintsRegistrar=\
+	cn.lightr.ai.mcp.client.common.autoconfigure.aot.McpClientAutoConfigurationRuntimeHints\
+    cn.lightr.ai.mcp.client.httpclient.autoconfigure.aot.McpClientAutoConfigurationRuntimeHints
+
