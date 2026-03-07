@@ -19,6 +19,9 @@ import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.ai.zhipuai.ZhiPuAiChatModel;
 import org.springframework.ai.zhipuai.ZhiPuAiChatOptions;
 import org.springframework.ai.zhipuai.api.ZhiPuAiApi;
+import org.springframework.ai.anthropic.AnthropicChatModel;
+import org.springframework.ai.anthropic.AnthropicChatOptions;
+import org.springframework.ai.anthropic.api.AnthropicApi;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.http.client.ReactorClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -86,10 +89,11 @@ public class AIEngineFactory {
             case "zhipu":
             case "zhipuai":
                 return createZhipuCompatibleModel(config);
+            case "anthropic":
+            case "claude":
+                return createAnthropicModel(config);
 
             // 可以添加其他Spring AI支持的模型
-            // case "anthropic":
-            //     return createAnthropicModel(config);
 
             default:
                 log.warn("UnknownProviderType: {}, UsingOpenAICompatibilityMode", providerType);
@@ -223,6 +227,81 @@ public class AIEngineFactory {
 
         // 使用Builder模式创建ZhiPuAiChatModel
         return new ZhiPuAiChatModel(api, options);
+    }
+
+    /**
+     * 创建Anthropic兼容的模型
+     * 支持Claude系列模型
+     */
+    private ChatModel createAnthropicModel(ProviderConfig config) {
+        // 创建AnthropicApi实例，配置API Key和Base URL
+        AnthropicApi.Builder apiBuilder = AnthropicApi.builder();
+        apiBuilder.apiKey(config.getApiKey());
+
+        // 如果配置了自定义baseUrl，则使用自定义URL
+        if (config.getBaseUrl() != null && !config.getBaseUrl().isBlank()) {
+            apiBuilder.baseUrl(config.getBaseUrl());
+        }
+
+        // 添加自定义请求头
+        // if (config.getHeaders() != null && !config.getHeaders().isEmpty()) {
+        //     apiBuilder..headers(config.getHeaders());
+        // }
+
+        // 设置配置了代理和超时的 WebClient（流式请求）
+        apiBuilder.webClientBuilder(createConfiguredWebClientBuilder(config));
+
+        // 设置配置了代理和超时的 RestClient（非流式请求）
+        apiBuilder.restClientBuilder(createConfiguredRestClientBuilder(config));
+
+        AnthropicApi api = apiBuilder.build();
+
+        // 配置Chat Options
+        AnthropicChatOptions.Builder optionsBuilder = AnthropicChatOptions.builder()
+                .model(config.getModel());
+
+        // 应用通用参数配置
+        applyCommonChatOptions(config, new ChatOptionsAdapter() {
+            @Override
+            public void setTemperature(Double value) {
+                optionsBuilder.temperature(value);
+            }
+
+            @Override
+            public void setMaxTokens(Integer value) {
+                optionsBuilder.maxTokens(value);
+            }
+
+            @Override
+            public void setTopP(Double value) {
+                optionsBuilder.topP(value);
+            }
+        });
+
+        // Anthropic特有参数
+        if (config.getExtraArg() != null) {
+            // topK参数
+            if (config.getExtraArg().containsKey("topK")) {
+                Object topK = config.getExtraArg().get("topK");
+                optionsBuilder.topK(topK instanceof Number ? ((Number) topK).intValue() : null);
+            }
+
+            // stopSequences参数
+            if (config.getExtraArg().containsKey("stopSequences")) {
+                Object stopSequences = config.getExtraArg().get("stopSequences");
+                if (stopSequences instanceof java.util.List) {
+                    optionsBuilder.stopSequences((java.util.List<String>) stopSequences);
+                }
+            }
+        }
+
+        AnthropicChatOptions options = optionsBuilder.build();
+
+        // 使用Builder模式创建AnthropicChatModel
+        return AnthropicChatModel.builder()
+            .anthropicApi(api)
+            .defaultOptions(options)
+            .build();
     }
 
     /**
