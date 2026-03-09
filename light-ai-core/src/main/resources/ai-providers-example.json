@@ -31,6 +31,21 @@
       "engineType": "spring-ai"
     },
     {
+      "id": "anthropic",
+      "type": "anthropic",
+      "name": "Anthropic Claude",
+      "baseUrl": "https://api.anthropic.com",
+      "apiKey": "your-anthropic-api-key",
+      "model": "claude-3-5-sonnet-20241022",
+      "enabled": true,
+      "timeout": 60000,
+      "maxRetries": 3,
+      "stream": true,
+      "functions": true,
+      "vision": true,
+      "engineType": "spring-ai"
+    },
+    {
       "id": "custom-openai",
       "type": "openai",
       "name": "自定义OpenAI兼容API",
