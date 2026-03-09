@@ -1,0 +1,142 @@
+{
+  "inviteSkillSelections": {
+    "assistant": [
+      "C:\\Users\\29028\\AppData\\Roaming\\com.golutra\\skills\\project-development-quality-maintainability"
+    ],
+    "member": [
+      "C:\\Users\\29028\\AppData\\Roaming\\com.golutra\\skills\\project-development-quality-maintainability"
+    ],
+    "supervisor": []
+  },
+  "memberSequence": {},
+  "members": [
+    {
+      "autoStartTerminal": false,
+      "avatar": "local:cce071d45a81cf10f50d951d3d58e294e11bc973404d3bedb49270bc7d61d6c6",
+      "id": "01J00000000000000000000000",
+      "name": "群主",
+      "role": "",
+      "roleKey": "members.roles.owner",
+      "roleType": "owner",
+      "status": "online"
+    },
+    {
+      "autoStartTerminal": true,
+      "avatar": "css:anime-10007",
+      "collaborationMode": true,
+      "id": "01KK8ENW02PDRV2M6FZ6VYVN0M",
+      "name": "群主贴身助理 清雪朔",
+      "role": "",
+      "roleKey": "members.roles.aiAssistant",
+      "roleType": "assistant",
+      "sandboxed": false,
+      "skillPaths": [
+        "C:\\Users\\29028\\AppData\\Roaming\\com.golutra\\skills\\project-development-quality-maintainability"
+      ],
+      "status": "online",
+      "terminalCommand": "claude",
+      "terminalCommandAffixSuffix": "--dangerously-skip-permissions",
+      "terminalType": "claude",
+      "unlimitedAccess": true
+    },
+    {
+      "autoStartTerminal": true,
+      "avatar": "css:anime-10008",
+      "collaborationMode": true,
+      "id": "01KK8ERMDG5D8J5TDRYJHFF702",
+      "name": "后端开发 星河",
+      "role": "",
+      "roleKey": "members.roles.member",
+      "roleType": "member",
+      "sandboxed": false,
+      "skillPaths": [
+        "C:\\Users\\29028\\AppData\\Roaming\\com.golutra\\skills\\project-development-quality-maintainability"
+      ],
+      "status": "online",
+      "terminalCommand": "claude",
+      "terminalCommandAffixSuffix": "--dangerously-skip-permissions",
+      "terminalType": "claude",
+      "unlimitedAccess": true
+    },
+    {
+      "autoStartTerminal": true,
+      "avatar": "css:anime-10008",
+      "collaborationMode": true,
+      "id": "01KK8ERMDG07FSS3Y5995NWBWJ",
+      "name": "后端开发 岑羽曜",
+      "role": "",
+      "roleKey": "members.roles.member",
+      "roleType": "member",
+      "sandboxed": false,
+      "skillPaths": [
+        "C:\\Users\\29028\\AppData\\Roaming\\com.golutra\\skills\\project-development-quality-maintainability"
+      ],
+      "status": "online",
+      "terminalCommand": "claude",
+      "terminalCommandAffixSuffix": "--dangerously-skip-permissions",
+      "terminalType": "claude",
+      "unlimitedAccess": true
+    },
+    {
+      "autoStartTerminal": true,
+      "avatar": "css:ember",
+      "collaborationMode": true,
+      "id": "01KK8FGYBG2AX0SNQN1MKEC52W",
+      "name": "架构师 竹光岚",
+      "role": "",
+      "roleKey": "members.roles.member",
+      "roleType": "member",
+      "sandboxed": false,
+      "skillPaths": [
+        "C:\\Users\\29028\\AppData\\Roaming\\com.golutra\\skills\\project-development-quality-maintainability"
+      ],
+      "status": "online",
+      "terminalCommand": "codex",
+      "terminalType": "codex",
+      "unlimitedAccess": true
+    },
+    {
+      "autoStartTerminal": true,
+      "avatar": "/avatar-presets/supervisor/supervisor-default.gif",
+      "collaborationMode": true,
+      "id": "01KK8FJSFECBHFAZC6XSKP2QS7",
+      "name": "灯桥",
+      "role": "",
+      "roleKey": "members.roles.supervisor",
+      "roleType": "supervisor",
+      "sandboxed": false,
+      "status": "online",
+      "terminalCommand": "codex",
+      "terminalType": "codex",
+      "unlimitedAccess": true
+    },
+    {
+      "autoStartTerminal": true,
+      "avatar": "css:anime-10013",
+      "collaborationMode": true,
+      "id": "01KK8FMQHDGY8STWF96ZPXV2T3",
+      "name": "文档撰写 桥弦川",
+      "role": "",
+      "roleKey": "members.roles.member",
+      "roleType": "member",
+      "sandboxed": false,
+      "skillPaths": [
+        "C:\\Users\\29028\\AppData\\Roaming\\com.golutra\\skills\\project-development-quality-maintainability"
+      ],
+      "status": "online",
+      "terminalCommand": "opencode",
+      "terminalType": "opencode",
+      "unlimitedAccess": true
+    }
+  ],
+  "projectId": "134c479a5d633b4244c633399ae690d5586c39d868f8a47aa6c9ebc3d60e98d1",
+  "terminal": {
+    "recentClosedTabs": [
+      {
+        "closedAt": 1773032738252,
+        "memberId": "01KK8FJSFECBHFAZC6XSKP2QS7"
+      }
+    ]
+  },
+  "version": 1
+}
