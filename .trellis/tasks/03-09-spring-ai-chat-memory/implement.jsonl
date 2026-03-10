@@ -1,0 +1,6 @@
+{"file": ".trellis/workflow.md", "reason": "Project workflow and conventions"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend development guide"}
+{"file": "light-ai-core/src/main/java/cn/lightr/ai/core/autoconfigure/LightAiAutoConfiguration.java", "reason": "自动配置模式参考"}
+{"file": "light-ai-core/src/main/java/cn/lightr/ai/core/autoconfigure/LightAiProperties.java", "reason": "配置属性类模式参考"}
+{"file": "light-ai-core/src/main/java/cn/lightr/ai/core/middleware/Middleware.java", "reason": "中间件接口参考"}
+{"file": "Spring-AI-Chat-Memory使用指南.md", "reason": "Spring AI Chat Memory官方文档"}

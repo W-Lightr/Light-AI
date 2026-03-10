@@ -61,6 +61,11 @@
                 <artifactId>light-ai-mcp-server</artifactId>
                 <version>${revision}</version>
             </dependency>
+            <dependency>
+                <groupId>cn.lightr.ai</groupId>
+                <artifactId>light-ai-chat-memory</artifactId>
+                <version>${revision}</version>
+            </dependency>
             <!-- Spring Boot 自动配置 -->
             <dependency>
                 <groupId>org.springframework.boot</groupId>

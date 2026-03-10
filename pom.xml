@@ -13,6 +13,7 @@
         <module>light-ai-core</module>
         <module>light-ai-dependencies</module>
         <module>light-ai-mcp</module>
+        <module>light-ai-chat-memory</module>
     </modules>
     <properties>
         <java.version>17</java.version>

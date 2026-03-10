@@ -97,6 +97,12 @@ public class ChatRequest {
      */
     private Map<String, Object> metadata;
 
+    /**
+     * 会话ID (用于Chat Memory)
+     * 用于标识和管理对话历史
+     */
+    private String conversationId;
+
     // ==================== 额外参数 ====================
 
     /**

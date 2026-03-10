@@ -1,0 +1,51 @@
+# Light AI Chat Memory Configuration Example
+
+# Basic Configuration
+lightr:
+  ai:
+    chat:
+      memory:
+        enabled: true                    # Enable chat memory feature
+        storage-type: IN_MEMORY          # Storage backend: IN_MEMORY, FILE, JDBC, REDIS
+        max-messages: 100                # Maximum messages to keep
+        max-tokens: 4000                 # Maximum tokens to keep (0 = unlimited)
+        strategy: KEEP_RECENT            # Retention strategy: KEEP_RECENT, KEEP_SYSTEM_AND_RECENT
+        failure-mode: FAIL_SILENT        # Failure mode: FAIL_FAST, FAIL_SILENT, FALLBACK_MEMORY
+
+# File Storage Configuration (when storage-type: FILE)
+#        file-storage:
+#          directory: ./chat-memory       # Directory to store conversation files
+#          format: json                   # File format
+
+# JDBC Storage Configuration (when storage-type: JDBC)
+# Requires spring-ai-starter-model-chat-memory-repository-jdbc dependency
+#spring:
+#  datasource:
+#    url: jdbc:mysql://localhost:3306/chatdb
+#    username: root
+#    password: password
+#  ai:
+#    chat:
+#      memory:
+#        repository:
+#          jdbc:
+#            initialize-schema: always    # Schema initialization: embedded, always, never
+
+# Redis Storage Configuration (when storage-type: REDIS)
+# Requires spring-boot-starter-data-redis dependency
+#spring:
+#  data:
+#    redis:
+#      host: localhost
+#      port: 6379
+#      password:                          # Optional
+
+# Concurrency Control (Optional, requires Redis)
+#lightr:
+#  ai:
+#    chat:
+#      memory:
+#        concurrency-control:
+#          enabled: false                 # Enable distributed locking
+#          lock-timeout: 30s              # Lock timeout duration
+#          lock-key-prefix: "chat:memory:lock:"

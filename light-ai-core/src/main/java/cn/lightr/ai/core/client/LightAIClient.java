@@ -15,6 +15,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Light AI 统一客户端
@@ -74,6 +75,16 @@ public class LightAIClient {
                     .metadata(request.getMetadata())
                     .build();
 
+            // Pass conversationId to middleware context
+            if (request.getConversationId() != null) {
+                Map<String, Object> extraArgs = context.getExtraArgs();
+                if (extraArgs == null) {
+                    extraArgs = new java.util.HashMap<>();
+                    context.setExtraArgs(extraArgs);
+                }
+                extraArgs.put("conversationId", request.getConversationId());
+            }
+
             // 执行中间件链
             return middlewareManager.execute(context, ctx -> {
                 // 转换为引擎请求
@@ -117,6 +128,16 @@ public class LightAIClient {
                     .toolContext(request.getToolContext())
                     .metadata(request.getMetadata())
                     .build();
+
+            // Pass conversationId to middleware context
+            if (request.getConversationId() != null) {
+                Map<String, Object> extraArgs = context.getExtraArgs();
+                if (extraArgs == null) {
+                    extraArgs = new java.util.HashMap<>();
+                    context.setExtraArgs(extraArgs);
+                }
+                extraArgs.put("conversationId", request.getConversationId());
+            }
 
             // 执行流式中间件链
             return streamMiddlewareManager.execute(context, ctx -> {

@@ -1,0 +1,127 @@
+package cn.lightr.ai.memory.service;
+
+import cn.lightr.ai.memory.autoconfigure.LightAiChatMemoryProperties;
+import cn.lightr.ai.memory.storage.ChatMemoryStorage;
+import cn.lightr.ai.memory.storage.InMemoryChatMemoryStorage;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.messages.Message;
+import reactor.core.publisher.Mono;
+
+import java.util.List;
+
+/**
+ * Chat memory service for managing conversation history
+ *
+ * @author Lightr
+ */
+@Slf4j
+public class ChatMemoryService {
+
+    private final ChatMemoryStorage storage;
+    private final ChatMemoryStorage fallbackStorage;
+    private final HistoryLimiterService limiterService;
+    private final LightAiChatMemoryProperties properties;
+
+    public ChatMemoryService(
+        ChatMemoryStorage storage,
+        HistoryLimiterService limiterService,
+        LightAiChatMemoryProperties properties
+    ) {
+        this.storage = storage;
+        this.limiterService = limiterService;
+        this.properties = properties;
+        this.fallbackStorage = new InMemoryChatMemoryStorage();
+    }
+
+    /**
+     * Add messages to conversation history
+     *
+     * @param conversationId conversation ID
+     * @param messages messages to add
+     * @return completion signal
+     */
+    public Mono<Void> addMessages(String conversationId, List<Message> messages) {
+        return storage.addMessages(conversationId, messages)
+            .onErrorResume(error -> handleStorageError("addMessages", conversationId, error,
+                () -> fallbackStorage.addMessages(conversationId, messages)));
+    }
+
+    /**
+     * Get conversation history with limits applied
+     *
+     * @param conversationId conversation ID
+     * @return list of messages
+     */
+    public Mono<List<Message>> getHistory(String conversationId) {
+        return storage.getMessages(conversationId)
+            .map(limiterService::applyLimits)
+            .onErrorResume(error -> handleStorageError("getHistory", conversationId, error,
+                () -> fallbackStorage.getMessages(conversationId).map(limiterService::applyLimits)));
+    }
+
+    /**
+     * Clear conversation history
+     *
+     * @param conversationId conversation ID
+     * @return completion signal
+     */
+    public Mono<Void> clearHistory(String conversationId) {
+        return storage.clearHistory(conversationId)
+            .onErrorResume(error -> handleStorageError("clearHistory", conversationId, error,
+                () -> fallbackStorage.clearHistory(conversationId)));
+    }
+
+    /**
+     * Delete conversation
+     *
+     * @param conversationId conversation ID
+     * @return completion signal
+     */
+    public Mono<Void> deleteConversation(String conversationId) {
+        return storage.deleteConversation(conversationId)
+            .onErrorResume(error -> handleStorageError("deleteConversation", conversationId, error,
+                () -> fallbackStorage.deleteConversation(conversationId)));
+    }
+
+    /**
+     * Get all conversation IDs
+     *
+     * @return list of conversation IDs
+     */
+    public Mono<List<String>> getConversationIds() {
+        return storage.getConversationIds()
+            .onErrorResume(error -> handleStorageError("getConversationIds", null, error,
+                fallbackStorage::getConversationIds));
+    }
+
+    /**
+     * Handle storage errors based on failure mode
+     */
+    private <T> Mono<T> handleStorageError(
+        String operation,
+        String conversationId,
+        Throwable error,
+        java.util.function.Supplier<Mono<T>> fallback
+    ) {
+        String context = conversationId != null
+            ? String.format("%s for conversation: %s", operation, conversationId)
+            : operation;
+
+        switch (properties.getFailureMode()) {
+            case FAIL_FAST:
+                log.error("Storage operation failed (FAIL_FAST): {}", context, error);
+                return Mono.error(new RuntimeException("Chat memory storage failed: " + context, error));
+
+            case FAIL_SILENT:
+                log.error("Storage operation failed (FAIL_SILENT): {}", context, error);
+                return Mono.empty();
+
+            case FALLBACK_MEMORY:
+                log.warn("Storage operation failed, falling back to in-memory: {}", context, error);
+                return fallback.get();
+
+            default:
+                return Mono.error(error);
+        }
+    }
+}

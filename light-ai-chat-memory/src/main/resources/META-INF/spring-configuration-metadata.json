@@ -1,0 +1,77 @@
+{
+  "groups": [
+    {
+      "name": "lightr.ai.chat.memory",
+      "type": "cn.lightr.ai.memory.autoconfigure.LightAiChatMemoryProperties",
+      "sourceType": "cn.lightr.ai.memory.autoconfigure.LightAiChatMemoryProperties"
+    }
+  ],
+  "properties": [
+    {
+      "name": "lightr.ai.chat.memory.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Enable chat memory feature",
+      "defaultValue": true
+    },
+    {
+      "name": "lightr.ai.chat.memory.storage-type",
+      "type": "cn.lightr.ai.memory.autoconfigure.LightAiChatMemoryProperties$StorageType",
+      "description": "Storage backend type (IN_MEMORY, FILE, JDBC, REDIS)",
+      "defaultValue": "IN_MEMORY"
+    },
+    {
+      "name": "lightr.ai.chat.memory.max-messages",
+      "type": "java.lang.Integer",
+      "description": "Maximum number of messages to keep in history",
+      "defaultValue": 100
+    },
+    {
+      "name": "lightr.ai.chat.memory.max-tokens",
+      "type": "java.lang.Integer",
+      "description": "Maximum tokens to keep in history (0 = unlimited)",
+      "defaultValue": 4000
+    },
+    {
+      "name": "lightr.ai.chat.memory.strategy",
+      "type": "cn.lightr.ai.memory.autoconfigure.LightAiChatMemoryProperties$RetentionStrategy",
+      "description": "History retention strategy (KEEP_RECENT, KEEP_SYSTEM_AND_RECENT)",
+      "defaultValue": "KEEP_RECENT"
+    },
+    {
+      "name": "lightr.ai.chat.memory.failure-mode",
+      "type": "cn.lightr.ai.memory.autoconfigure.LightAiChatMemoryProperties$FailureMode",
+      "description": "Failure degradation mode (FAIL_FAST, FAIL_SILENT, FALLBACK_MEMORY)",
+      "defaultValue": "FAIL_SILENT"
+    },
+    {
+      "name": "lightr.ai.chat.memory.file-storage.directory",
+      "type": "java.lang.String",
+      "description": "Directory to store conversation files",
+      "defaultValue": "./chat-memory"
+    },
+    {
+      "name": "lightr.ai.chat.memory.file-storage.format",
+      "type": "java.lang.String",
+      "description": "File format (json)",
+      "defaultValue": "json"
+    },
+    {
+      "name": "lightr.ai.chat.memory.concurrency-control.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Enable concurrency control (requires Redis)",
+      "defaultValue": false
+    },
+    {
+      "name": "lightr.ai.chat.memory.concurrency-control.lock-timeout",
+      "type": "java.time.Duration",
+      "description": "Lock timeout duration",
+      "defaultValue": "30s"
+    },
+    {
+      "name": "lightr.ai.chat.memory.concurrency-control.lock-key-prefix",
+      "type": "java.lang.String",
+      "description": "Lock key prefix",
+      "defaultValue": "chat:memory:lock:"
+    }
+  ]
+}
