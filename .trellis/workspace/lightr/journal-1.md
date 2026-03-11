@@ -5,3 +5,104 @@
 
 ---
 
+
+
+## Session 1: 实现Spring AI Chat Memory动态上下文限制功能
+
+**Date**: 2026-03-11
+**Task**: 实现Spring AI Chat Memory动态上下文限制功能
+
+### Summary
+
+(Add summary)
+
+### Main Changes
+
+## 功能实现
+
+实现了 Spring AI Chat Memory 的动态上下文限制功能，允许前端在每次请求时动态调整上下文消息数量和 Token 数量。
+
+### 核心特性
+
+| 特性 | 描述 |
+|------|------|
+| 动态参数 | 支持 `contextMaxMessages` 和 `contextMaxTokens` 请求级参数 |
+| 配置优先级 | 动态参数 > 配置文件默认值 |
+| 双向支持 | 同时支持非流式和流式请求 |
+| 向下兼容 | 不传参数时使用配置文件默认值 |
+
+### 实现细节
+
+**1. ChatRequest 扩展** (light-ai-core)
+- 添加 `contextMaxMessages` 字段
+- 添加 `contextMaxTokens` 字段
+- 通过 Builder 模式设置
+
+**2. 参数传递链路**
+```
+ChatRequest → LightAIClient (extraArgs) → Middleware → ChatMemoryService → HistoryLimiterService
+```
+
+**3. 修改的文件**
+- `ChatRequest.java` - 添加动态参数字段
+- `LightAIClient.java` - 传递参数到 extraArgs
+- `ChatMemoryService.java` - 重载 getHistory() 方法
+- `HistoryLimiterService.java` - 重载 applyLimits() 方法
+- `ChatMemoryMiddleware.java` - 提取并传递动态参数
+- `ChatMemoryStreamMiddleware.java` - 流式支持
+- `使用文档.md` - 添加使用示例
+
+### 使用示例
+
+```java
+// 长对话场景 - 需要更多上下文
+ChatRequest request = ChatRequest.builder()
+    .providerId("openai")
+    .conversationId("user-123")
+    .messages(List.of(ReqMessage.user("继续刚才的话题")))
+    .contextMaxMessages(200)    // 动态设置
+    .contextMaxTokens(8000)
+    .build();
+
+// 快速响应场景 - 减少上下文
+ChatRequest quickRequest = ChatRequest.builder()
+    .providerId("openai")
+    .conversationId("user-123")
+    .messages(List.of(ReqMessage.user("简单问题")))
+    .contextMaxMessages(10)
+    .contextMaxTokens(1000)
+    .build();
+```
+
+### 技术亮点
+
+1. **参数传递设计**: 使用 extraArgs 传递动态参数，避免修改核心接口
+2. **方法重载**: 保持向下兼容，不影响现有代码
+3. **优先级处理**: `null` 检查实现配置覆盖逻辑
+4. **日志追踪**: 添加详细日志记录动态参数使用情况
+
+### 测试建议
+
+1. 测试默认配置（不传动态参数）
+2. 测试动态参数覆盖配置
+3. 测试流式和非流式请求
+4. 验证日志输出正确性
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `adf1114` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
