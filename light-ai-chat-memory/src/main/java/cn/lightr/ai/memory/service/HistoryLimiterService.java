@@ -29,22 +29,41 @@ public class HistoryLimiterService {
      * @return limited messages
      */
     public List<Message> applyLimits(List<Message> messages) {
+        return applyLimits(messages, null, null);
+    }
+
+    /**
+     * Apply history limits to message list with dynamic parameters
+     *
+     * @param messages original messages
+     * @param maxMessages dynamic max messages (null to use config)
+     * @param maxTokens dynamic max tokens (null to use config)
+     * @return limited messages
+     */
+    public List<Message> applyLimits(List<Message> messages, Integer maxMessages, Integer maxTokens) {
         if (messages == null || messages.isEmpty()) {
             return messages;
         }
+
+        // Use dynamic parameters or fall back to config
+        int effectiveMaxMessages = maxMessages != null ? maxMessages : properties.getMaxMessages();
+        int effectiveMaxTokens = maxTokens != null ? maxTokens : properties.getMaxTokens();
+
+        log.debug("Applying limits: maxMessages={}, maxTokens={} (dynamic: {}, {})",
+            effectiveMaxMessages, effectiveMaxTokens, maxMessages, maxTokens);
 
         List<Message> limited = messages;
 
         // Apply strategy-based limiting
         if (properties.getStrategy() == LightAiChatMemoryProperties.RetentionStrategy.KEEP_SYSTEM_AND_RECENT) {
-            limited = applyKeepSystemAndRecent(limited);
+            limited = applyKeepSystemAndRecent(limited, effectiveMaxMessages);
         } else {
-            limited = applyKeepRecent(limited);
+            limited = applyKeepRecent(limited, effectiveMaxMessages);
         }
 
         // Apply token limit if configured
-        if (properties.getMaxTokens() > 0) {
-            limited = applyTokenLimit(limited);
+        if (effectiveMaxTokens > 0) {
+            limited = applyTokenLimit(limited, effectiveMaxTokens);
         }
 
         if (limited.size() < messages.size()) {
@@ -57,8 +76,7 @@ public class HistoryLimiterService {
     /**
      * Keep most recent N messages
      */
-    private List<Message> applyKeepRecent(List<Message> messages) {
-        int maxMessages = properties.getMaxMessages();
+    private List<Message> applyKeepRecent(List<Message> messages, int maxMessages) {
         if (messages.size() <= maxMessages) {
             return messages;
         }
@@ -69,7 +87,7 @@ public class HistoryLimiterService {
     /**
      * Keep system messages + most recent N user/assistant messages
      */
-    private List<Message> applyKeepSystemAndRecent(List<Message> messages) {
+    private List<Message> applyKeepSystemAndRecent(List<Message> messages, int maxMessages) {
         List<Message> systemMessages = new ArrayList<>();
         List<Message> otherMessages = new ArrayList<>();
 
@@ -81,7 +99,6 @@ public class HistoryLimiterService {
             }
         }
 
-        int maxMessages = properties.getMaxMessages();
         int availableSlots = maxMessages - systemMessages.size();
 
         if (availableSlots <= 0) {
@@ -108,8 +125,7 @@ public class HistoryLimiterService {
     /**
      * Apply token limit (simple estimation based on content length)
      */
-    private List<Message> applyTokenLimit(List<Message> messages) {
-        int maxTokens = properties.getMaxTokens();
+    private List<Message> applyTokenLimit(List<Message> messages, int maxTokens) {
         int estimatedTokens = 0;
         List<Message> result = new ArrayList<>();
 

@@ -65,18 +65,18 @@ public class LightAiChatMemoryAutoConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(ChatMemoryStorage.class)
-    @ConditionalOnClass(name = "org.springframework.ai.chat.memory.ChatMemory")
+    @ConditionalOnClass(name = "org.springframework.jdbc.core.JdbcTemplate")
     @ConditionalOnProperty(name = "lightr.ai.chat.memory.storage-type", havingValue = "JDBC")
     public ChatMemoryStorage jdbcChatMemoryStorage(
         @org.springframework.beans.factory.annotation.Autowired(required = false)
-        org.springframework.ai.chat.memory.ChatMemory chatMemory
+        org.springframework.jdbc.core.JdbcTemplate jdbcTemplate
     ) {
-        if (chatMemory == null) {
-            log.warn("ChatMemory bean not found, JDBC storage will not be available");
+        if (jdbcTemplate == null) {
+            log.warn("JdbcTemplate bean not found, JDBC storage will not be available");
             return null;
         }
         log.info("Initializing JDBC chat memory storage");
-        return new JdbcChatMemoryStorage(chatMemory);
+        return new JdbcChatMemoryStorage(jdbcTemplate);
     }
 
     /**

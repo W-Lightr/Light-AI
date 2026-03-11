@@ -53,10 +53,23 @@ public class ChatMemoryService {
      * @return list of messages
      */
     public Mono<List<Message>> getHistory(String conversationId) {
+        return getHistory(conversationId, null, null);
+    }
+
+    /**
+     * Get conversation history with dynamic limits applied
+     *
+     * @param conversationId conversation ID
+     * @param maxMessages dynamic max messages (null to use config)
+     * @param maxTokens dynamic max tokens (null to use config)
+     * @return list of messages
+     */
+    public Mono<List<Message>> getHistory(String conversationId, Integer maxMessages, Integer maxTokens) {
         return storage.getMessages(conversationId)
-            .map(limiterService::applyLimits)
+            .map(messages -> limiterService.applyLimits(messages, maxMessages, maxTokens))
             .onErrorResume(error -> handleStorageError("getHistory", conversationId, error,
-                () -> fallbackStorage.getMessages(conversationId).map(limiterService::applyLimits)));
+                () -> fallbackStorage.getMessages(conversationId)
+                    .map(messages -> limiterService.applyLimits(messages, maxMessages, maxTokens))));
     }
 
     /**

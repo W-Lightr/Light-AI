@@ -9,6 +9,7 @@ import cn.lightr.ai.memory.service.ChatMemoryService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import reactor.core.publisher.Mono;
 
@@ -43,6 +44,15 @@ public class ChatMemoryMiddleware implements Middleware<ChatMessage> {
 
         // Save original messages before prepending history
         List<cn.lightr.ai.core.message.ReqMessage> originalMessages = context.getMessages();
+        log.debug("Original messages count: {}", originalMessages != null ? originalMessages.size() : 0);
+        if (originalMessages != null) {
+            for (int i = 0; i < originalMessages.size(); i++) {
+                cn.lightr.ai.core.message.ReqMessage msg = originalMessages.get(i);
+                log.debug("Original message {}: role={}, content={}",
+                    i, msg.getRole(), msg.getContent().substring(0, Math.min(50, msg.getContent().length())));
+            }
+        }
+
         Map<String, Object> extraArgs = context.getExtraArgs();
         if (extraArgs == null) {
             extraArgs = new java.util.HashMap<>();
@@ -50,8 +60,14 @@ public class ChatMemoryMiddleware implements Middleware<ChatMessage> {
         }
         extraArgs.put("originalMessages", originalMessages);
 
+        // Extract dynamic context limits from extraArgs
+        Integer contextMaxMessages = (Integer) extraArgs.get("contextMaxMessages");
+        Integer contextMaxTokens = (Integer) extraArgs.get("contextMaxTokens");
+
+        log.debug("Dynamic context limits: maxMessages={}, maxTokens={}", contextMaxMessages, contextMaxTokens);
+
         // Load conversation history and prepend to messages
-        return memoryService.getHistory(conversationId)
+        return memoryService.getHistory(conversationId, contextMaxMessages, contextMaxTokens)
             .flatMap(history -> {
                 if (!history.isEmpty()) {
                     log.debug("Loaded {} messages from history for conversation: {}",
@@ -70,6 +86,7 @@ public class ChatMemoryMiddleware implements Middleware<ChatMessage> {
                         allMessages.addAll(originalMessages);
                     }
 
+                    log.debug("Total messages after adding history: {}", allMessages.size());
                     context.setMessages(allMessages);
                 }
 
@@ -93,25 +110,39 @@ public class ChatMemoryMiddleware implements Middleware<ChatMessage> {
     private Mono<Void> saveToHistory(String conversationId, MiddlewareContext context, ChatMessage response) {
         List<Message> newMessages = new ArrayList<>();
 
-        // Add user messages from current request (only new messages, not history)
+        // Add messages in the correct order: user messages first, then assistant response
         List<cn.lightr.ai.core.message.ReqMessage> originalMessages =
             (List<cn.lightr.ai.core.message.ReqMessage>) context.getExtraArgs().get("originalMessages");
 
+        log.debug("Saving to history for conversation: {}, originalMessages count: {}",
+            conversationId, originalMessages != null ? originalMessages.size() : 0);
+
         if (originalMessages != null) {
-            for (cn.lightr.ai.core.message.ReqMessage reqMsg : originalMessages) {
+            // Add all original messages (user, system, etc.) in order
+            for (int i = 0; i < originalMessages.size(); i++) {
+                cn.lightr.ai.core.message.ReqMessage reqMsg = originalMessages.get(i);
+                log.debug("Processing original message {}: role={}, content={}",
+                    i, reqMsg.getRole(), reqMsg.getContent().substring(0, Math.min(50, reqMsg.getContent().length())));
+
                 if (cn.lightr.ai.core.message.MessageRole.USER.equals(reqMsg.getRole())) {
                     newMessages.add(new UserMessage(reqMsg.getContent()));
+                } else if (cn.lightr.ai.core.message.MessageRole.SYSTEM.equals(reqMsg.getRole())) {
+                    newMessages.add(new SystemMessage(reqMsg.getContent()));
                 }
             }
         }
 
-        // Add assistant response - extract content from choices
+        // Add assistant response after user messages
         if (response != null && response.getChoices() != null && !response.getChoices().isEmpty()) {
             ChatMessage.Choice choice = response.getChoices().get(0);
             if (choice.getMessage() != null && choice.getMessage().getContent() != null) {
-                newMessages.add(new AssistantMessage(choice.getMessage().getContent()));
+                String assistantContent = choice.getMessage().getContent();
+                log.debug("Adding assistant response: {}", assistantContent.substring(0, Math.min(50, assistantContent.length())));
+                newMessages.add(new AssistantMessage(assistantContent));
             }
         }
+
+        log.debug("Total messages to save: {}", newMessages.size());
 
         if (newMessages.isEmpty()) {
             return Mono.empty();

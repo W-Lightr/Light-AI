@@ -28,7 +28,7 @@ public class LightAiChatMemoryProperties {
     /**
      * Maximum number of messages to keep in history
      */
-    private int maxMessages = 100;
+    private int maxMessages = 20;
 
     /**
      * Maximum tokens to keep in history (0 = unlimited)

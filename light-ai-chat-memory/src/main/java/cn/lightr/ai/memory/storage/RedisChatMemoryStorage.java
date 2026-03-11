@@ -3,7 +3,11 @@ package cn.lightr.ai.memory.storage;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.data.redis.core.RedisTemplate;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -11,6 +15,7 @@ import reactor.core.scheduler.Schedulers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Redis-based chat memory storage implementation
@@ -34,8 +39,13 @@ public class RedisChatMemoryStorage implements ChatMemoryStorage {
         return Mono.fromRunnable(() -> {
             try {
                 String key = getKey(conversationId);
-                List<Message> existing = getMessagesSync(conversationId);
-                existing.addAll(messages);
+                List<MessageDTO> existing = getMessageDTOsSync(conversationId);
+
+                // Convert Message to MessageDTO
+                List<MessageDTO> newMessages = messages.stream()
+                    .map(MessageDTO::fromMessage)
+                    .collect(Collectors.toList());
+                existing.addAll(newMessages);
 
                 String json = objectMapper.writeValueAsString(existing);
                 redisTemplate.opsForValue().set(key, json);
@@ -51,11 +61,15 @@ public class RedisChatMemoryStorage implements ChatMemoryStorage {
 
     @Override
     public Mono<List<Message>> getMessages(String conversationId) {
-        return Mono.fromCallable(() -> getMessagesSync(conversationId))
-            .subscribeOn(Schedulers.boundedElastic());
+        return Mono.fromCallable(() -> {
+            List<MessageDTO> dtos = getMessageDTOsSync(conversationId);
+            return dtos.stream()
+                .map(MessageDTO::toMessage)
+                .collect(Collectors.toList());
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
-    private List<Message> getMessagesSync(String conversationId) {
+    private List<MessageDTO> getMessageDTOsSync(String conversationId) {
         try {
             String key = getKey(conversationId);
             String json = redisTemplate.opsForValue().get(key);
@@ -64,7 +78,7 @@ public class RedisChatMemoryStorage implements ChatMemoryStorage {
                 return new ArrayList<>();
             }
 
-            List<Message> messages = objectMapper.readValue(json, new TypeReference<List<Message>>() {});
+            List<MessageDTO> messages = objectMapper.readValue(json, new TypeReference<List<MessageDTO>>() {});
             log.debug("Retrieved {} messages from Redis for conversation: {}",
                 messages.size(), conversationId);
             return messages;
@@ -106,5 +120,54 @@ public class RedisChatMemoryStorage implements ChatMemoryStorage {
 
     private String getKey(String conversationId) {
         return KEY_PREFIX + conversationId;
+    }
+
+    /**
+     * DTO for Message serialization
+     */
+    private static class MessageDTO {
+        private String type;
+        private String content;
+
+        public MessageDTO() {
+        }
+
+        public MessageDTO(String type, String content) {
+            this.type = type;
+            this.content = content;
+        }
+
+        public String getType() {
+            return type;
+        }
+
+        public void setType(String type) {
+            this.type = type;
+        }
+
+        public String getContent() {
+            return content;
+        }
+
+        public void setContent(String content) {
+            this.content = content;
+        }
+
+        public static MessageDTO fromMessage(Message message) {
+            return new MessageDTO(
+                message.getMessageType().getValue(),
+                message.getText()
+            );
+        }
+
+        public Message toMessage() {
+            MessageType messageType = MessageType.fromValue(type);
+            return switch (messageType) {
+                case USER -> new UserMessage(content);
+                case ASSISTANT -> new AssistantMessage(content);
+                case SYSTEM -> new SystemMessage(content);
+                default -> throw new IllegalArgumentException("Unknown message type: " + type);
+            };
+        }
     }
 }

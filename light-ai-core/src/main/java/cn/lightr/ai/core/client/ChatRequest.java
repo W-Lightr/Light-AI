@@ -103,6 +103,20 @@ public class ChatRequest {
      */
     private String conversationId;
 
+    /**
+     * 上下文消息数量限制 (用于Chat Memory)
+     * 如果设置，将覆盖配置文件中的默认值
+     * null 表示使用配置文件的默认值
+     */
+    private Integer contextMaxMessages;
+
+    /**
+     * 上下文 Token 数量限制 (用于Chat Memory)
+     * 如果设置，将覆盖配置文件中的默认值
+     * null 表示使用配置文件的默认值
+     */
+    private Integer contextMaxTokens;
+
     // ==================== 额外参数 ====================
 
     /**

@@ -20,7 +20,7 @@
     </properties>
 
     <dependencies>
-        <!-- Light AI Core -->
+        <!-- Light AI Core (Required for middleware integration) -->
         <dependency>
             <groupId>cn.lightr.ai</groupId>
             <artifactId>light-ai-core</artifactId>
@@ -57,10 +57,10 @@
             <optional>true</optional>
         </dependency>
 
-        <!-- Optional: JDBC Storage Backend -->
+        <!-- JDBC Storage Backend (built-in, user only needs to provide DataSource) -->
         <dependency>
-            <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-model-chat-memory-repository-jdbc</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
             <optional>true</optional>
         </dependency>
 
@@ -76,5 +76,6 @@
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
         </dependency>
+
     </dependencies>
 </project>

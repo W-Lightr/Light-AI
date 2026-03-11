@@ -51,8 +51,14 @@ public class ChatMemoryStreamMiddleware implements StreamMiddleware {
         }
         extraArgs.put("originalMessages", originalMessages);
 
+        // Extract dynamic context limits from extraArgs
+        Integer contextMaxMessages = (Integer) extraArgs.get("contextMaxMessages");
+        Integer contextMaxTokens = (Integer) extraArgs.get("contextMaxTokens");
+
+        log.debug("Dynamic context limits for stream: maxMessages={}, maxTokens={}", contextMaxMessages, contextMaxTokens);
+
         // Load conversation history and prepend to messages
-        return memoryService.getHistory(conversationId)
+        return memoryService.getHistory(conversationId, contextMaxMessages, contextMaxTokens)
             .flatMapMany(history -> {
                 if (!history.isEmpty()) {
                     log.debug("Loaded {} messages from history for stream conversation: {}",

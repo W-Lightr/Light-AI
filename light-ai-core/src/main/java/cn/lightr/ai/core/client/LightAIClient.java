@@ -83,6 +83,14 @@ public class LightAIClient {
                     context.setExtraArgs(extraArgs);
                 }
                 extraArgs.put("conversationId", request.getConversationId());
+
+                // Pass dynamic context limits to middleware
+                if (request.getContextMaxMessages() != null) {
+                    extraArgs.put("contextMaxMessages", request.getContextMaxMessages());
+                }
+                if (request.getContextMaxTokens() != null) {
+                    extraArgs.put("contextMaxTokens", request.getContextMaxTokens());
+                }
             }
 
             // 执行中间件链
@@ -137,6 +145,14 @@ public class LightAIClient {
                     context.setExtraArgs(extraArgs);
                 }
                 extraArgs.put("conversationId", request.getConversationId());
+
+                // Pass dynamic context limits to middleware
+                if (request.getContextMaxMessages() != null) {
+                    extraArgs.put("contextMaxMessages", request.getContextMaxMessages());
+                }
+                if (request.getContextMaxTokens() != null) {
+                    extraArgs.put("contextMaxTokens", request.getContextMaxTokens());
+                }
             }
 
             // 执行流式中间件链
