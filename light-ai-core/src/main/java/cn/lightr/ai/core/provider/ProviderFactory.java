@@ -51,7 +51,7 @@ public class ProviderFactory {
             // 4. 注册配置到ProviderRegistry
             providerRegistry.register(config.getId(), config);
 
-            log.debug("ProviderInitializationSuccessful: id={}, engineType={}",
+            log.info("ProviderInitializationSuccessful: id={}, engineType={}",
                 config.getId(), engine.getType());
 
         } catch (Exception e) {
