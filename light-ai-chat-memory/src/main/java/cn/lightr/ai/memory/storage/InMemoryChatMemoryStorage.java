@@ -87,6 +87,21 @@ public class InMemoryChatMemoryStorage implements ChatMemoryStorage {
     }
 
     @Override
+    public Mono<Void> deleteMessage(String conversationId, Long messageId) {
+        return Mono.fromRunnable(() -> {
+            List<ChatMessageRecord> records = storage.get(conversationId);
+            if (records != null) {
+                boolean removed = records.removeIf(record -> record.getId() != null && record.getId().equals(messageId));
+                if (removed) {
+                    log.debug("Deleted message {} from conversation: {}", messageId, conversationId);
+                } else {
+                    log.debug("Message {} not found in conversation: {}", messageId, conversationId);
+                }
+            }
+        });
+    }
+
+    @Override
     public Mono<Void> deleteConversation(String conversationId) {
         return clearHistory(conversationId);
     }

@@ -11,6 +11,7 @@ import cn.lightr.ai.memory.storage.ChatMemoryStorage;
 import cn.lightr.ai.memory.storage.FileChatMemoryStorage;
 import cn.lightr.ai.memory.storage.InMemoryChatMemoryStorage;
 import cn.lightr.ai.memory.storage.JdbcChatMemoryStorage;
+import cn.lightr.ai.memory.util.ChatMemoryHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -102,7 +103,10 @@ public class LightAiChatMemoryAutoConfiguration {
     ) {
         log.info("Initializing chat memory service with storage: {}, failure mode: {}",
             properties.getStorageType(), properties.getFailureMode());
-        return new ChatMemoryService(storage, limiterService, properties);
+        ChatMemoryService service = new ChatMemoryService(storage, limiterService, properties);
+        // Initialize helper for external access
+        ChatMemoryHelper.init(service);
+        return service;
     }
 
     /**

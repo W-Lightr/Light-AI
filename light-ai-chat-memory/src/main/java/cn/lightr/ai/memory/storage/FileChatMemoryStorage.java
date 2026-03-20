@@ -147,6 +147,33 @@ public class FileChatMemoryStorage implements ChatMemoryStorage {
     }
 
     @Override
+    public Mono<Void> deleteMessage(String conversationId, Long messageId) {
+        return Mono.fromRunnable(() -> {
+            try {
+                File file = getConversationFile(conversationId);
+                if (!file.exists()) {
+                    log.debug("Conversation file not found: {}", conversationId);
+                    return;
+                }
+
+                ConversationData data = objectMapper.readValue(file, ConversationData.class);
+                List<MessageDTO> messages = data.getMessages();
+
+                boolean removed = messages.removeIf(msg -> msg.getId() != null && msg.getId().equals(messageId));
+                if (removed) {
+                    objectMapper.writerWithDefaultPrettyPrinter().writeValue(file, data);
+                    log.debug("Deleted message {} from conversation: {}", messageId, conversationId);
+                } else {
+                    log.debug("Message {} not found in conversation: {}", messageId, conversationId);
+                }
+            } catch (IOException e) {
+                log.error("Failed to delete message {} for conversation: {}", messageId, conversationId, e);
+                throw new RuntimeException("Failed to delete message", e);
+            }
+        }).subscribeOn(Schedulers.boundedElastic()).then();
+    }
+
+    @Override
     public Mono<Void> deleteConversation(String conversationId) {
         return clearHistory(conversationId);
     }
@@ -215,6 +242,7 @@ public class FileChatMemoryStorage implements ChatMemoryStorage {
      * DTO for Message serialization
      */
     private static class MessageDTO {
+        private Long id;
         private String type;
         private String content;
         private String thinking;
@@ -222,10 +250,19 @@ public class FileChatMemoryStorage implements ChatMemoryStorage {
         public MessageDTO() {
         }
 
-        public MessageDTO(String type, String content, String thinking) {
+        public MessageDTO(Long id, String type, String content, String thinking) {
+            this.id = id;
             this.type = type;
             this.content = content;
             this.thinking = thinking;
+        }
+
+        public Long getId() {
+            return id;
+        }
+
+        public void setId(Long id) {
+            this.id = id;
         }
 
         public String getType() {
@@ -253,11 +290,12 @@ public class FileChatMemoryStorage implements ChatMemoryStorage {
         }
 
         public static MessageDTO fromRecord(ChatMessageRecord record) {
-            return new MessageDTO(record.getType(), record.getContent(), record.getThinking());
+            return new MessageDTO(record.getId(), record.getType(), record.getContent(), record.getThinking());
         }
 
         public ChatMessageRecord toRecord() {
             return ChatMessageRecord.builder()
+                .id(id)
                 .type(type)
                 .content(content)
                 .thinking(thinking)

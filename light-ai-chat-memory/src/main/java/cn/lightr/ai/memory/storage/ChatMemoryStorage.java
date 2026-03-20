@@ -56,6 +56,15 @@ public interface ChatMemoryStorage {
     Mono<Void> clearHistory(String conversationId);
 
     /**
+     * Delete a single message
+     *
+     * @param conversationId conversation ID
+     * @param messageId message ID
+     * @return completion signal
+     */
+    Mono<Void> deleteMessage(String conversationId, Long messageId);
+
+    /**
      * Delete conversation
      *
      * @param conversationId conversation ID

@@ -139,6 +139,19 @@ public class ChatMemoryService {
     }
 
     /**
+     * Delete a single message
+     *
+     * @param conversationId conversation ID
+     * @param messageId message ID
+     * @return completion signal
+     */
+    public Mono<Void> deleteMessage(String conversationId, Long messageId) {
+        return storage.deleteMessage(conversationId, messageId)
+            .onErrorResume(error -> handleStorageError("deleteMessage", conversationId, error,
+                () -> fallbackStorage.deleteMessage(conversationId, messageId)));
+    }
+
+    /**
      * Get all conversation IDs
      *
      * @return list of conversation IDs

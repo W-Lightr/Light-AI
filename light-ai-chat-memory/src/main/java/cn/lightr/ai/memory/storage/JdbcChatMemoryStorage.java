@@ -130,6 +130,15 @@ public class JdbcChatMemoryStorage implements ChatMemoryStorage {
     }
 
     @Override
+    public Mono<Void> deleteMessage(String conversationId, Long messageId) {
+        return Mono.fromRunnable(() -> {
+            String sql = "UPDATE " + TABLE_NAME + " SET deleted = 1 WHERE id = ? AND conversation_id = ? AND deleted = 0";
+            int rows = jdbcTemplate.update(sql, messageId, conversationId);
+            log.debug("Logical deleted message {} for conversation: {}, affected rows: {}", messageId, conversationId, rows);
+        }).subscribeOn(Schedulers.boundedElastic()).then();
+    }
+
+    @Override
     public Mono<Void> deleteConversation(String conversationId) {
         return clearHistory(conversationId);
     }

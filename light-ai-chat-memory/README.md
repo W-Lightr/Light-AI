@@ -6,9 +6,12 @@ AI Chat Memory module with multiple storage backends for managing conversation h
 
 - **Multiple Storage Backends**: In-memory, File, JDBC, Redis
 - **Automatic History Management**: Middleware automatically loads and saves conversation history
+- **Thinking Content Support**: Stores AI reasoning/thinking content for frontend display
+- **Logical Deletion**: JDBC storage uses logical deletion for better performance
 - **History Limiting**: Configurable message count and token limits
 - **Failure Degradation**: Configurable failure modes (fail-fast, fail-silent, fallback-memory)
 - **Seamless Integration**: Works with existing LightAIClient without breaking changes
+- **Helper Utility**: Static `ChatMemoryHelper` for easy external access
 
 ## Quick Start
 
@@ -52,15 +55,6 @@ lightr:
 
 #### JDBC Storage
 
-Add JDBC repository dependency:
-
-```xml
-<dependency>
-    <groupId>org.springframework.ai</groupId>
-    <artifactId>spring-ai-starter-model-chat-memory-repository-jdbc</artifactId>
-</dependency>
-```
-
 Configure:
 
 ```yaml
@@ -77,6 +71,27 @@ spring:
     username: root
     password: password
 ```
+
+**Database Schema**:
+
+```sql
+CREATE TABLE IF NOT EXISTS ai_chat_context (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    conversation_id VARCHAR(255) NOT NULL,
+    content TEXT NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    thinking TEXT,
+    deleted TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_conversation_id (conversation_id),
+    INDEX idx_deleted (deleted)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+**Features**:
+- Auto-increment ID for correct ordering
+- `thinking` column stores AI reasoning content
+- Logical deletion (`deleted` column) for performance
 
 #### Redis Storage
 
@@ -174,19 +189,53 @@ lightr:
 
 ## Advanced Usage
 
-### Explicit API
+### Helper Utility (Recommended for External Access)
+
+Use `ChatMemoryHelper` for convenient static access:
+
+```java
+import cn.lightr.ai.memory.util.ChatMemoryHelper;
+import cn.lightr.ai.memory.model.ChatMessageRecord;
+
+// Async methods (recommended, reactive)
+ChatMemoryHelper.getHistory("conv-123")
+    .subscribe(messages -> { ... });
+
+ChatMemoryHelper.getHistoryRecords("conv-123")  // Includes thinking content
+    .subscribe(records -> { ... });
+
+ChatMemoryHelper.clearHistory("conv-123")
+    .subscribe();
+
+ChatMemoryHelper.deleteConversation("conv-123")
+    .subscribe();
+
+ChatMemoryHelper.getConversationIds()
+    .subscribe(ids -> { ... });
+
+// Sync methods (blocking)
+List<Message> messages = ChatMemoryHelper.getHistorySync("conv-123");
+List<ChatMessageRecord> records = ChatMemoryHelper.getHistoryRecordsSync("conv-123");
+ChatMemoryHelper.clearHistorySync("conv-123");
+List<String> ids = ChatMemoryHelper.getConversationIdsSync();
+```
+
+### Explicit API (Service Injection)
 
 ```java
 @Autowired
 private ChatMemoryService memoryService;
 
-// Get conversation history
+// Get conversation history (without thinking content, for AI context)
 Mono<List<Message>> history = memoryService.getHistory("conversation-id");
 
-// Clear conversation history
+// Get conversation history records (with thinking content, for frontend display)
+Mono<List<ChatMessageRecord>> records = memoryService.getHistoryRecords("conversation-id");
+
+// Clear conversation history (logical delete for JDBC)
 Mono<Void> clear = memoryService.clearHistory("conversation-id");
 
-// Delete conversation
+// Delete conversation (logical delete for JDBC)
 Mono<Void> delete = memoryService.deleteConversation("conversation-id");
 
 // Get all conversation IDs
