@@ -106,3 +106,61 @@ ChatRequest quickRequest = ChatRequest.builder()
 ### Next Steps
 
 - None - task complete
+
+
+## Session 2: Chat Memory 增强：删除单条消息功能
+
+**Date**: 2026-03-20
+**Task**: Chat Memory 增强：删除单条消息功能
+
+### Summary
+
+(Add summary)
+
+### Main Changes
+
+## 完成内容
+
+### 新增功能
+| 功能 | 描述 |
+|------|------|
+| deleteMessage 方法 | 支持删除单条消息（逻辑删除） |
+| ChatMemoryHelper 增强 | 新增 deleteMessage/deleteMessageSync 方法 |
+| 文档更新 | 更新使用文档，添加删除单条消息说明 |
+
+### 实现细节
+- **JdbcChatMemoryStorage**: 使用 `UPDATE SET deleted = 1` 逻辑删除
+- **RedisChatMemoryStorage**: MessageDTO 添加 id 字段，支持按 ID 删除
+- **FileChatMemoryStorage**: MessageDTO 已有 id 字段，支持按 ID 删除
+- **InMemoryChatMemoryStorage**: 使用 removeIf 按 ID 删除
+- **ChatMemoryService**: 新增 deleteMessage 方法，支持失败降级
+- **ChatMemoryHelper**: 新增异步和同步版本的删除方法
+
+### 更新文件
+- `light-ai-chat-memory/src/main/java/cn/lightr/ai/memory/storage/ChatMemoryStorage.java`
+- `light-ai-chat-memory/src/main/java/cn/lightr/ai/memory/storage/JdbcChatMemoryStorage.java`
+- `light-ai-chat-memory/src/main/java/cn/lightr/ai/memory/storage/RedisChatMemoryStorage.java`
+- `light-ai-chat-memory/src/main/java/cn/lightr/ai/memory/storage/FileChatMemoryStorage.java`
+- `light-ai-chat-memory/src/main/java/cn/lightr/ai/memory/storage/InMemoryChatMemoryStorage.java`
+- `light-ai-chat-memory/src/main/java/cn/lightr/ai/memory/service/ChatMemoryService.java`
+- `light-ai-chat-memory/src/main/java/cn/lightr/ai/memory/util/ChatMemoryHelper.java`
+- `light-ai-chat-memory/使用文档.md`
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6242994` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
