@@ -179,8 +179,8 @@ public class ChatMessage {
         /**
          * 推理内容
          */
-        @JsonProperty("reasoning")
-        private String reasoning;
+        @JsonProperty("reasoning_content")
+        private String reasoningContent;
 
         /**
          * 函数调用（已废弃）
@@ -230,10 +230,18 @@ public class ChatMessage {
      * 从简单字段创建 OpenAI 格式响应
      */
     public static ChatMessage createResponse(String id, String model, String role, String content, String finishReason, TokenUsage tokenUsage) {
+        return createResponse(id, model, role, content, null, finishReason, tokenUsage);
+    }
+
+    /**
+     * 从简单字段创建 OpenAI 格式响应（包含推理内容）
+     */
+    public static ChatMessage createResponse(String id, String model, String role, String content, String reasoningContent, String finishReason, TokenUsage tokenUsage) {
         // 构建 Message
         Message message = Message.builder()
                 .role(role)
                 .content(content)
+                .reasoningContent(reasoningContent)
                 .build();
 
         // 构建 Choice

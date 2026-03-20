@@ -5,11 +5,10 @@ import cn.lightr.ai.core.middleware.MiddlewareContext;
 import cn.lightr.ai.core.middleware.MiddlewarePriority;
 import cn.lightr.ai.core.middleware.StreamMiddleware;
 import cn.lightr.ai.core.middleware.StreamMiddlewareChain;
+import cn.lightr.ai.memory.model.ChatMessageRecord;
 import cn.lightr.ai.memory.service.ChatMemoryService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.UserMessage;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -80,16 +79,24 @@ public class ChatMemoryStreamMiddleware implements StreamMiddleware {
 
                 // Collect complete response from stream
                 StringBuilder completeResponse = new StringBuilder();
+                StringBuilder reasoningContent = new StringBuilder();
 
                 return next.execute(context)
                     .doOnNext(chunk -> {
-                        if (chunk != null && chunk.getContent() != null) {
-                            completeResponse.append(chunk.getContent());
+                        if (chunk != null) {
+                            // Collect content
+                            if (chunk.getContent() != null) {
+                                completeResponse.append(chunk.getContent());
+                            }
+                            // Collect reasoning content
+                            if (chunk.getReasoning() != null) {
+                                reasoningContent.append(chunk.getReasoning());
+                            }
                         }
                     })
                     .doOnComplete(() -> {
                         // Save to history after stream completes
-                        saveToHistory(conversationId, originalMessages, completeResponse.toString())
+                        saveToHistory(conversationId, originalMessages, completeResponse.toString(), reasoningContent.toString())
                             .subscribe(
                                 v -> log.debug("Saved stream response to history for conversation: {}",
                                     conversationId),
@@ -108,28 +115,42 @@ public class ChatMemoryStreamMiddleware implements StreamMiddleware {
     /**
      * Save new messages to conversation history
      */
-    private Mono<Void> saveToHistory(String conversationId, List<cn.lightr.ai.core.message.ReqMessage> originalMessages, String assistantResponse) {
-        List<Message> newMessages = new ArrayList<>();
+    private Mono<Void> saveToHistory(String conversationId, List<cn.lightr.ai.core.message.ReqMessage> originalMessages, String assistantResponse, String reasoningContent) {
+        List<ChatMessageRecord> newRecords = new ArrayList<>();
 
         // Add user messages from original request (not including history)
         if (originalMessages != null) {
             for (cn.lightr.ai.core.message.ReqMessage reqMsg : originalMessages) {
                 if (cn.lightr.ai.core.message.MessageRole.USER.equals(reqMsg.getRole())) {
-                    newMessages.add(new UserMessage(reqMsg.getContent()));
+                    newRecords.add(ChatMessageRecord.builder()
+                        .conversationId(conversationId)
+                        .content(reqMsg.getContent())
+                        .type("user")
+                        .build());
                 }
             }
         }
 
-        // Add complete assistant response
+        // Add complete assistant response with reasoning content
         if (assistantResponse != null && !assistantResponse.isEmpty()) {
-            newMessages.add(new AssistantMessage(assistantResponse));
+            ChatMessageRecord.ChatMessageRecordBuilder builder = ChatMessageRecord.builder()
+                .conversationId(conversationId)
+                .content(assistantResponse)
+                .type("assistant");
+
+            // Add reasoning content if present
+            if (reasoningContent != null && !reasoningContent.isEmpty()) {
+                builder.thinking(reasoningContent);
+            }
+
+            newRecords.add(builder.build());
         }
 
-        if (newMessages.isEmpty()) {
+        if (newRecords.isEmpty()) {
             return Mono.empty();
         }
 
-        return memoryService.addMessages(conversationId, newMessages)
+        return memoryService.addMessageRecords(conversationId, newRecords)
             .onErrorResume(error -> {
                 log.error("Failed to save stream messages to history: {}", conversationId, error);
                 return Mono.empty();

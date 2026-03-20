@@ -1,5 +1,6 @@
 package cn.lightr.ai.memory.storage;
 
+import cn.lightr.ai.memory.model.ChatMessageRecord;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -12,7 +13,6 @@ import reactor.core.scheduler.Schedulers;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * JDBC-based chat memory storage implementation
@@ -22,7 +22,7 @@ import java.util.UUID;
 @Slf4j
 public class JdbcChatMemoryStorage implements ChatMemoryStorage {
 
-    private static final String TABLE_NAME = "AI_CHAT_CONTEXT";
+    private static final String TABLE_NAME = "ai_chat_context";
     private final JdbcTemplate jdbcTemplate;
 
     public JdbcChatMemoryStorage(JdbcTemplate jdbcTemplate) {
@@ -31,68 +31,92 @@ public class JdbcChatMemoryStorage implements ChatMemoryStorage {
 
     @Override
     public Mono<Void> addMessages(String conversationId, List<Message> messages) {
+        // Convert to records without thinking content
+        List<ChatMessageRecord> records = messages.stream()
+            .map(msg -> ChatMessageRecord.builder()
+                .conversationId(conversationId)
+                .content(msg.getText())
+                .type(msg.getMessageType().getValue())
+                .build())
+            .toList();
+        return addMessageRecords(conversationId, records);
+    }
+
+    @Override
+    public Mono<Void> addMessageRecords(String conversationId, List<ChatMessageRecord> records) {
         return Mono.fromRunnable(() -> {
-            String sql = "INSERT INTO " + TABLE_NAME + " (id, conversation_id, content, type, timestamp) VALUES (?, ?, ?, ?, ?)";
+            String sql = "INSERT INTO " + TABLE_NAME + " (conversation_id, content, type, thinking) VALUES (?, ?, ?, ?)";
 
-            long baseTimestamp = System.currentTimeMillis();
-            log.debug("Saving {} messages to JDBC for conversation: {}, base timestamp: {}",
-                messages.size(), conversationId, baseTimestamp);
+            log.debug("Saving {} message records to JDBC for conversation: {}",
+                records.size(), conversationId);
 
-            for (int i = 0; i < messages.size(); i++) {
-                Message message = messages.get(i);
-                String id = UUID.randomUUID().toString();
-                // Add milliseconds offset to ensure order
-                java.sql.Timestamp timestamp = new java.sql.Timestamp(baseTimestamp + i);
+            for (int i = 0; i < records.size(); i++) {
+                ChatMessageRecord record = records.get(i);
 
-                log.debug("Saving message {}/{}: type={}, timestamp={}, content={}",
-                    i + 1, messages.size(),
-                    message.getMessageType().getValue(),
-                    timestamp,
-                    message.getText().substring(0, Math.min(50, message.getText().length())));
+                log.debug("Saving message record {}/{}: type={}, content={}",
+                    i + 1, records.size(),
+                    record.getType(),
+                    record.getContent().substring(0, Math.min(50, record.getContent().length())));
 
                 jdbcTemplate.update(sql,
-                    id,
                     conversationId,
-                    message.getText(),
-                    message.getMessageType().getValue(),
-                    timestamp
+                    record.getContent(),
+                    record.getType(),
+                    record.getThinking()
                 );
             }
 
-            log.debug("Successfully saved {} messages to JDBC storage for conversation: {}",
-                messages.size(), conversationId);
+            log.debug("Successfully saved {} message records to JDBC storage for conversation: {}",
+                records.size(), conversationId);
         }).subscribeOn(Schedulers.boundedElastic()).then();
     }
 
     @Override
     public Mono<List<Message>> getMessages(String conversationId) {
-        return Mono.fromCallable(() -> {
-            String sql = "SELECT id, content, type, timestamp FROM " + TABLE_NAME + " WHERE conversation_id = ? ORDER BY timestamp ASC";
-
-            List<Message> messages = jdbcTemplate.query(sql,
-                (rs, rowNum) -> {
-                    String id = rs.getString("id");
-                    String content = rs.getString("content");
-                    String type = rs.getString("type");
-                    java.sql.Timestamp timestamp = rs.getTimestamp("timestamp");
-                    MessageType messageType = MessageType.fromValue(type);
-
-                    log.debug("Retrieved message: id={}, type={}, timestamp={}, content={}",
-                        id, type, timestamp, content.substring(0, Math.min(50, content.length())));
-
-                    return switch (messageType) {
-                        case USER -> new UserMessage(content);
-                        case ASSISTANT -> new AssistantMessage(content);
-                        case SYSTEM -> new SystemMessage(content);
-                        default -> throw new IllegalArgumentException("Unknown message type: " + type);
+        return getMessageRecords(conversationId)
+            .map(records -> {
+                List<Message> messages = new ArrayList<>();
+                for (ChatMessageRecord record : records) {
+                    MessageType messageType = MessageType.fromValue(record.getType());
+                    Message msg = switch (messageType) {
+                        case USER -> new UserMessage(record.getContent());
+                        case ASSISTANT -> new AssistantMessage(record.getContent());
+                        case SYSTEM -> new SystemMessage(record.getContent());
+                        default -> throw new IllegalArgumentException("Unknown message type: " + record.getType());
                     };
+                    messages.add(msg);
+                }
+                return messages;
+            });
+    }
+
+    @Override
+    public Mono<List<ChatMessageRecord>> getMessageRecords(String conversationId) {
+        return Mono.fromCallable(() -> {
+            String sql = "SELECT id, conversation_id, content, type, thinking FROM " + TABLE_NAME + " WHERE conversation_id = ? ORDER BY id ASC";
+
+            List<ChatMessageRecord> records = jdbcTemplate.query(sql,
+                (rs, rowNum) -> {
+                    ChatMessageRecord record = ChatMessageRecord.builder()
+                        .id(rs.getLong("id"))
+                        .conversationId(rs.getString("conversation_id"))
+                        .content(rs.getString("content"))
+                        .type(rs.getString("type"))
+                        .thinking(rs.getString("thinking"))
+                        .build();
+
+                    log.debug("Retrieved message record: id={}, type={}, content={}",
+                        record.getId(), record.getType(),
+                        record.getContent().substring(0, Math.min(50, record.getContent().length())));
+
+                    return record;
                 },
                 conversationId
             );
 
-            log.debug("Retrieved {} messages from JDBC storage for conversation: {}",
-                messages.size(), conversationId);
-            return messages;
+            log.debug("Retrieved {} message records from JDBC storage for conversation: {}",
+                records.size(), conversationId);
+            return records;
         }).subscribeOn(Schedulers.boundedElastic());
     }
 

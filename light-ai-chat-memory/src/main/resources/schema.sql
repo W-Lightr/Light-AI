@@ -2,12 +2,12 @@
 -- Run this SQL directly in your database if not using Flyway/Liquibase
 
 -- For MySQL 8.0+
-CREATE TABLE IF NOT EXISTS AI_CHAT_CONTEXT (
-    id VARCHAR(255) PRIMARY KEY DEFAULT (UUID()),
+CREATE TABLE IF NOT EXISTS ai_chat_context (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
     conversation_id VARCHAR(255) NOT NULL,
     content TEXT NOT NULL,
     type VARCHAR(50) NOT NULL,
-    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_conversation_id (conversation_id),
-    INDEX idx_timestamp (timestamp)
+    thinking TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_conversation_id (conversation_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

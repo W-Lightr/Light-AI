@@ -36,7 +36,7 @@ public class ChatMessageUtil {
 
     /**
      * 从 ChatMessage 中提取推理内容
-     * 从 OpenAI 格式的响应中提取 choices[0].message.reasoning
+     * 从 OpenAI 格式的响应中提取 choices[0].message.reasoning_content
      *
      * @param chatMessage ChatMessage 响应对象
      * @return 提取的推理内容，如果没有则返回 null
@@ -48,7 +48,7 @@ public class ChatMessageUtil {
         if (chatMessage.getChoices() != null && !chatMessage.getChoices().isEmpty()) {
             ChatMessage.Choice firstChoice = chatMessage.getChoices().get(0);
             if (firstChoice != null && firstChoice.getMessage() != null) {
-                return firstChoice.getMessage().getReasoning();
+                return firstChoice.getMessage().getReasoningContent();
             }
         }
         return null;

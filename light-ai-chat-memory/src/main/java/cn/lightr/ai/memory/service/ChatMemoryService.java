@@ -1,6 +1,7 @@
 package cn.lightr.ai.memory.service;
 
 import cn.lightr.ai.memory.autoconfigure.LightAiChatMemoryProperties;
+import cn.lightr.ai.memory.model.ChatMessageRecord;
 import cn.lightr.ai.memory.storage.ChatMemoryStorage;
 import cn.lightr.ai.memory.storage.InMemoryChatMemoryStorage;
 import lombok.extern.slf4j.Slf4j;
@@ -47,6 +48,19 @@ public class ChatMemoryService {
     }
 
     /**
+     * Add message records to conversation history (with thinking content)
+     *
+     * @param conversationId conversation ID
+     * @param records message records to add
+     * @return completion signal
+     */
+    public Mono<Void> addMessageRecords(String conversationId, List<ChatMessageRecord> records) {
+        return storage.addMessageRecords(conversationId, records)
+            .onErrorResume(error -> handleStorageError("addMessageRecords", conversationId, error,
+                () -> fallbackStorage.addMessageRecords(conversationId, records)));
+    }
+
+    /**
      * Get conversation history with limits applied
      *
      * @param conversationId conversation ID
@@ -70,6 +84,34 @@ public class ChatMemoryService {
             .onErrorResume(error -> handleStorageError("getHistory", conversationId, error,
                 () -> fallbackStorage.getMessages(conversationId)
                     .map(messages -> limiterService.applyLimits(messages, maxMessages, maxTokens))));
+    }
+
+    /**
+     * Get conversation history as records (with thinking content)
+     * Thinking content is NOT included in context, only for frontend display
+     *
+     * @param conversationId conversation ID
+     * @return list of message records
+     */
+    public Mono<List<ChatMessageRecord>> getHistoryRecords(String conversationId) {
+        return getHistoryRecords(conversationId, null, null);
+    }
+
+    /**
+     * Get conversation history as records with dynamic limits (with thinking content)
+     * Thinking content is NOT included in context, only for frontend display
+     *
+     * @param conversationId conversation ID
+     * @param maxMessages dynamic max messages (null to use config)
+     * @param maxTokens dynamic max tokens (null to use config)
+     * @return list of message records
+     */
+    public Mono<List<ChatMessageRecord>> getHistoryRecords(String conversationId, Integer maxMessages, Integer maxTokens) {
+        return storage.getMessageRecords(conversationId)
+            .map(records -> limiterService.applyLimitsToRecords(records, maxMessages, maxTokens))
+            .onErrorResume(error -> handleStorageError("getHistoryRecords", conversationId, error,
+                () -> fallbackStorage.getMessageRecords(conversationId)
+                    .map(records -> limiterService.applyLimitsToRecords(records, maxMessages, maxTokens))));
     }
 
     /**

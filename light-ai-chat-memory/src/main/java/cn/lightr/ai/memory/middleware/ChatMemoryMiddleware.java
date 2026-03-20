@@ -5,12 +5,10 @@ import cn.lightr.ai.core.middleware.Middleware;
 import cn.lightr.ai.core.middleware.MiddlewareChain;
 import cn.lightr.ai.core.middleware.MiddlewareContext;
 import cn.lightr.ai.core.middleware.MiddlewarePriority;
+import cn.lightr.ai.memory.model.ChatMessageRecord;
 import cn.lightr.ai.memory.service.ChatMemoryService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
@@ -108,7 +106,7 @@ public class ChatMemoryMiddleware implements Middleware<ChatMessage> {
      * Save new messages to conversation history
      */
     private Mono<Void> saveToHistory(String conversationId, MiddlewareContext context, ChatMessage response) {
-        List<Message> newMessages = new ArrayList<>();
+        List<ChatMessageRecord> newRecords = new ArrayList<>();
 
         // Add messages in the correct order: user messages first, then assistant response
         List<cn.lightr.ai.core.message.ReqMessage> originalMessages =
@@ -125,9 +123,17 @@ public class ChatMemoryMiddleware implements Middleware<ChatMessage> {
                     i, reqMsg.getRole(), reqMsg.getContent().substring(0, Math.min(50, reqMsg.getContent().length())));
 
                 if (cn.lightr.ai.core.message.MessageRole.USER.equals(reqMsg.getRole())) {
-                    newMessages.add(new UserMessage(reqMsg.getContent()));
+                    newRecords.add(ChatMessageRecord.builder()
+                        .conversationId(conversationId)
+                        .content(reqMsg.getContent())
+                        .type("user")
+                        .build());
                 } else if (cn.lightr.ai.core.message.MessageRole.SYSTEM.equals(reqMsg.getRole())) {
-                    newMessages.add(new SystemMessage(reqMsg.getContent()));
+                    newRecords.add(ChatMessageRecord.builder()
+                        .conversationId(conversationId)
+                        .content(reqMsg.getContent())
+                        .type("system")
+                        .build());
                 }
             }
         }
@@ -137,22 +143,31 @@ public class ChatMemoryMiddleware implements Middleware<ChatMessage> {
             ChatMessage.Choice choice = response.getChoices().get(0);
             if (choice.getMessage() != null && choice.getMessage().getContent() != null) {
                 String assistantContent = choice.getMessage().getContent();
+                String thinking = choice.getMessage().getReasoningContent();
                 log.debug("Adding assistant response: {}", assistantContent.substring(0, Math.min(50, assistantContent.length())));
-                newMessages.add(new AssistantMessage(assistantContent));
+                if (thinking != null) {
+                    log.debug("Adding assistant thinking: {}", thinking.substring(0, Math.min(50, thinking.length())));
+                }
+                newRecords.add(ChatMessageRecord.builder()
+                    .conversationId(conversationId)
+                    .content(assistantContent)
+                    .type("assistant")
+                    .thinking(thinking)
+                    .build());
             }
         }
 
-        log.debug("Total messages to save: {}", newMessages.size());
+        log.debug("Total records to save: {}", newRecords.size());
 
-        if (newMessages.isEmpty()) {
+        if (newRecords.isEmpty()) {
             return Mono.empty();
         }
 
-        return memoryService.addMessages(conversationId, newMessages)
-            .doOnSuccess(v -> log.debug("Saved {} new messages to history for conversation: {}",
-                newMessages.size(), conversationId))
+        return memoryService.addMessageRecords(conversationId, newRecords)
+            .doOnSuccess(v -> log.debug("Saved {} new records to history for conversation: {}",
+                newRecords.size(), conversationId))
             .onErrorResume(error -> {
-                log.error("Failed to save messages to history for conversation: {}",
+                log.error("Failed to save records to history for conversation: {}",
                     conversationId, error);
                 return Mono.empty(); // Don't fail the request
             });

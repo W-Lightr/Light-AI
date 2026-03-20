@@ -182,7 +182,12 @@ public class SpringAIEngine implements AIEngine {
         if (metadata instanceof java.util.Map) {
             @SuppressWarnings("unchecked")
             var metadataMap = (java.util.Map<String, Object>) metadata;
-            Object reasoningObj = metadataMap.get("reasoningContent");
+            // 优先查找 reasoning_content (下划线命名，与 API 响应一致)
+            Object reasoningObj = metadataMap.get("reasoning_content");
+            if (reasoningObj == null) {
+                // 兼容驼峰命名
+                reasoningObj = metadataMap.get("reasoningContent");
+            }
             if (reasoningObj != null) {
                 return reasoningObj.toString();
             }
@@ -258,6 +263,10 @@ public class SpringAIEngine implements AIEngine {
         var output = result.getOutput();
         String content = output.getText();
 
+        // 提取推理内容（Spring AI 非流式响应暂不支持，仅流式响应支持）
+        Object metadata = output.getMetadata();
+        String reasoningContent = extractReasoning(metadata);
+
         // 构建使用情况
         TokenUsage tokenUsage = null;
         var responseMetadata = response.getMetadata();
@@ -281,6 +290,7 @@ public class SpringAIEngine implements AIEngine {
                 modelName,
                 StringConstants.Role.ASSISTANT,
                 content,
+                reasoningContent,
                 finishReason,
                 tokenUsage
         );

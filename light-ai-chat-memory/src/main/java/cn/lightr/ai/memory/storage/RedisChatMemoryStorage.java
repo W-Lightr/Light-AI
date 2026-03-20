@@ -1,5 +1,6 @@
 package cn.lightr.ai.memory.storage;
 
+import cn.lightr.ai.memory.model.ChatMessageRecord;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -36,35 +37,63 @@ public class RedisChatMemoryStorage implements ChatMemoryStorage {
 
     @Override
     public Mono<Void> addMessages(String conversationId, List<Message> messages) {
+        List<ChatMessageRecord> records = messages.stream()
+            .map(msg -> ChatMessageRecord.builder()
+                .conversationId(conversationId)
+                .content(msg.getText())
+                .type(msg.getMessageType().getValue())
+                .build())
+            .toList();
+        return addMessageRecords(conversationId, records);
+    }
+
+    @Override
+    public Mono<Void> addMessageRecords(String conversationId, List<ChatMessageRecord> records) {
         return Mono.fromRunnable(() -> {
             try {
                 String key = getKey(conversationId);
                 List<MessageDTO> existing = getMessageDTOsSync(conversationId);
 
-                // Convert Message to MessageDTO
-                List<MessageDTO> newMessages = messages.stream()
-                    .map(MessageDTO::fromMessage)
+                // Convert ChatMessageRecord to MessageDTO
+                List<MessageDTO> newMessages = records.stream()
+                    .map(MessageDTO::fromRecord)
                     .collect(Collectors.toList());
                 existing.addAll(newMessages);
 
                 String json = objectMapper.writeValueAsString(existing);
                 redisTemplate.opsForValue().set(key, json);
 
-                log.debug("Added {} messages to Redis for conversation: {}",
-                    messages.size(), conversationId);
+                log.debug("Added {} message records to Redis for conversation: {}",
+                    records.size(), conversationId);
             } catch (Exception e) {
-                log.error("Failed to save messages to Redis for conversation: {}", conversationId, e);
-                throw new RuntimeException("Failed to save messages to Redis", e);
+                log.error("Failed to save message records to Redis for conversation: {}", conversationId, e);
+                throw new RuntimeException("Failed to save message records to Redis", e);
             }
         }).subscribeOn(Schedulers.boundedElastic()).then();
     }
 
     @Override
     public Mono<List<Message>> getMessages(String conversationId) {
+        return getMessageRecords(conversationId)
+            .map(records -> records.stream()
+                .map(record -> {
+                    MessageType messageType = MessageType.fromValue(record.getType());
+                    return switch (messageType) {
+                        case USER -> new UserMessage(record.getContent());
+                        case ASSISTANT -> new AssistantMessage(record.getContent());
+                        case SYSTEM -> new SystemMessage(record.getContent());
+                        default -> throw new IllegalArgumentException("Unknown message type: " + record.getType());
+                    };
+                })
+                .collect(Collectors.toList()));
+    }
+
+    @Override
+    public Mono<List<ChatMessageRecord>> getMessageRecords(String conversationId) {
         return Mono.fromCallable(() -> {
             List<MessageDTO> dtos = getMessageDTOsSync(conversationId);
             return dtos.stream()
-                .map(MessageDTO::toMessage)
+                .map(MessageDTO::toRecord)
                 .collect(Collectors.toList());
         }).subscribeOn(Schedulers.boundedElastic());
     }
@@ -128,13 +157,15 @@ public class RedisChatMemoryStorage implements ChatMemoryStorage {
     private static class MessageDTO {
         private String type;
         private String content;
+        private String thinking;
 
         public MessageDTO() {
         }
 
-        public MessageDTO(String type, String content) {
+        public MessageDTO(String type, String content, String thinking) {
             this.type = type;
             this.content = content;
+            this.thinking = thinking;
         }
 
         public String getType() {
@@ -153,21 +184,24 @@ public class RedisChatMemoryStorage implements ChatMemoryStorage {
             this.content = content;
         }
 
-        public static MessageDTO fromMessage(Message message) {
-            return new MessageDTO(
-                message.getMessageType().getValue(),
-                message.getText()
-            );
+        public String getThinking() {
+            return thinking;
         }
 
-        public Message toMessage() {
-            MessageType messageType = MessageType.fromValue(type);
-            return switch (messageType) {
-                case USER -> new UserMessage(content);
-                case ASSISTANT -> new AssistantMessage(content);
-                case SYSTEM -> new SystemMessage(content);
-                default -> throw new IllegalArgumentException("Unknown message type: " + type);
-            };
+        public void setThinking(String thinking) {
+            this.thinking = thinking;
+        }
+
+        public static MessageDTO fromRecord(ChatMessageRecord record) {
+            return new MessageDTO(record.getType(), record.getContent(), record.getThinking());
+        }
+
+        public ChatMessageRecord toRecord() {
+            return ChatMessageRecord.builder()
+                .type(type)
+                .content(content)
+                .thinking(thinking)
+                .build();
         }
     }
 }

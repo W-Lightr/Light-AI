@@ -1,5 +1,6 @@
 package cn.lightr.ai.memory.storage;
 
+import cn.lightr.ai.memory.model.ChatMessageRecord;
 import org.springframework.ai.chat.messages.Message;
 import reactor.core.publisher.Mono;
 
@@ -22,12 +23,29 @@ public interface ChatMemoryStorage {
     Mono<Void> addMessages(String conversationId, List<Message> messages);
 
     /**
+     * Add message records to conversation history (with thinking content)
+     *
+     * @param conversationId conversation ID
+     * @param records message records to add
+     * @return completion signal
+     */
+    Mono<Void> addMessageRecords(String conversationId, List<ChatMessageRecord> records);
+
+    /**
      * Get conversation history
      *
      * @param conversationId conversation ID
      * @return list of messages
      */
     Mono<List<Message>> getMessages(String conversationId);
+
+    /**
+     * Get conversation history as records (with thinking content)
+     *
+     * @param conversationId conversation ID
+     * @return list of message records
+     */
+    Mono<List<ChatMessageRecord>> getMessageRecords(String conversationId);
 
     /**
      * Clear conversation history
