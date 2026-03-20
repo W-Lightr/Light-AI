@@ -93,7 +93,7 @@ public class JdbcChatMemoryStorage implements ChatMemoryStorage {
     @Override
     public Mono<List<ChatMessageRecord>> getMessageRecords(String conversationId) {
         return Mono.fromCallable(() -> {
-            String sql = "SELECT id, conversation_id, content, type, thinking FROM " + TABLE_NAME + " WHERE conversation_id = ? ORDER BY id ASC";
+            String sql = "SELECT id, conversation_id, content, type, thinking FROM " + TABLE_NAME + " WHERE conversation_id = ? AND deleted = 0 ORDER BY id ASC";
 
             List<ChatMessageRecord> records = jdbcTemplate.query(sql,
                 (rs, rowNum) -> {
@@ -123,9 +123,9 @@ public class JdbcChatMemoryStorage implements ChatMemoryStorage {
     @Override
     public Mono<Void> clearHistory(String conversationId) {
         return Mono.fromRunnable(() -> {
-            String sql = "DELETE FROM " + TABLE_NAME + " WHERE conversation_id = ?";
-            jdbcTemplate.update(sql, conversationId);
-            log.debug("Cleared JDBC storage for conversation: {}", conversationId);
+            String sql = "UPDATE " + TABLE_NAME + " SET deleted = 1 WHERE conversation_id = ? AND deleted = 0";
+            int rows = jdbcTemplate.update(sql, conversationId);
+            log.debug("Logical deleted {} messages for conversation: {}", rows, conversationId);
         }).subscribeOn(Schedulers.boundedElastic()).then();
     }
 
@@ -137,7 +137,7 @@ public class JdbcChatMemoryStorage implements ChatMemoryStorage {
     @Override
     public Mono<List<String>> getConversationIds() {
         return Mono.fromCallable(() -> {
-            String sql = "SELECT DISTINCT conversation_id FROM " + TABLE_NAME;
+            String sql = "SELECT DISTINCT conversation_id FROM " + TABLE_NAME + " WHERE deleted = 0";
             List<String> ids = jdbcTemplate.queryForList(sql, String.class);
             return ids != null ? ids : new ArrayList<String>();
         }).subscribeOn(Schedulers.boundedElastic());

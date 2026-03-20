@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS ai_chat_context (
     content TEXT NOT NULL,
     type VARCHAR(50) NOT NULL,
     thinking TEXT,
+    deleted TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_conversation_id (conversation_id)
+    INDEX idx_conversation_id (conversation_id),
+    INDEX idx_deleted (deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
