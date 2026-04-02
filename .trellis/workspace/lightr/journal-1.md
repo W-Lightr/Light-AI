@@ -164,3 +164,42 @@ ChatRequest quickRequest = ChatRequest.builder()
 ### Next Steps
 
 - None - task complete
+
+
+## Session 3: 移除Maven中央仓库发布配置
+
+**Date**: 2026-04-02
+**Task**: 移除Maven中央仓库发布配置
+
+### Summary
+
+(Add summary)
+
+### Main Changes
+
+| 文件 | 删除内容 |
+|------|----------|
+| pom.xml | scm、licenses、developers、maven-source-plugin、maven-javadoc-plugin、maven-gpg-plugin、central-publishing-maven-plugin |
+| light-ai-dependencies/pom.xml | url、licenses、developers、scm、maven-source-plugin、maven-javadoc-plugin、maven-gpg-plugin、central-publishing-maven-plugin |
+
+**保留配置**:
+- flatten-maven-plugin - 用于统一管理 ${revision} 版本变量
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fc55876` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

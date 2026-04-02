@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 2
-- **Last Active**: 2026-03-20
+- **Total Sessions**: 3
+- **Last Active**: 2026-04-02
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~166 | Active |
+| `journal-1.md` | ~205 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits |
 |---|------|-------|---------|
+| 3 | 2026-04-02 | 移除Maven中央仓库发布配置 | `fc55876` |
 | 2 | 2026-03-20 | Chat Memory 增强：删除单条消息功能 | `6242994` |
 | 1 | 2026-03-11 | 实现Spring AI Chat Memory动态上下文限制功能 | `adf1114` |
 <!-- @@@/auto:session-history -->
