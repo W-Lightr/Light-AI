@@ -134,6 +134,7 @@ public class LightAIClient {
                     .thinking(request.getThinking())
                     .toolCallbacks(request.getToolCallbacks())
                     .toolContext(request.getToolContext())
+                    .internalToolExecutionEnabled(request.getInternalToolExecutionEnabled())
                     .metadata(request.getMetadata())
                     .build();
 
@@ -181,6 +182,7 @@ public class LightAIClient {
                 .stream(context.getStream())
                 .toolCallbacks(context.getToolCallbacks())
                 .toolContext(context.getToolContext())
+                .internalToolExecutionEnabled(context.getInternalToolExecutionEnabled())
                 .metadata(context.getMetadata())
                 .build();
     }

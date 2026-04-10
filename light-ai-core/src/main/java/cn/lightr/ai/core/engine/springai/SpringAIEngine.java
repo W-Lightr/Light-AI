@@ -114,6 +114,44 @@ public class SpringAIEngine implements AIEngine {
                         Object metadata = output.getMetadata();
                         String reasoning = extractReasoning(metadata);
 
+                        // 检查是否有工具调用
+                        List<AssistantMessage.ToolCall> toolCalls = output.getToolCalls();
+
+                        // 如果有工具调用，创建工具调用块
+                        if (toolCalls != null && !toolCalls.isEmpty()) {
+                            int index = chunkIndex.getAndIncrement();
+
+                            // 转换为 StreamChunk.ToolCall 格式
+                            List<StreamChunk.ToolCall> streamToolCalls = toolCalls.stream()
+                                .map(tc -> StreamChunk.ToolCall.builder()
+                                    .index(index)
+                                    .id(tc.id())
+                                    .type(tc.type() != null ? tc.type() : "function")
+                                    .function(StreamChunk.Function.builder()
+                                        .name(tc.name())
+                                        .arguments(tc.arguments())
+                                        .build())
+                                    .build())
+                                .collect(Collectors.toList());
+
+                            StreamChunk chunk = StreamChunk.builder()
+                                .id(streamId)
+                                .object("chat.completion.chunk")
+                                .model(modelName)
+                                .choices(List.of(
+                                    StreamChunk.Choice.builder()
+                                        .index(0)
+                                        .delta(StreamChunk.Delta.builder()
+                                            .role("assistant")
+                                            .toolCalls(streamToolCalls)
+                                            .build())
+                                        .build()
+                                ))
+                                .build();
+
+                            return Flux.just(chunk);
+                        }
+
                         // 如果既没有内容也没有推理，跳过
                         boolean hasContent = delta != null && !delta.isEmpty();
                         boolean hasReasoning = reasoning != null && !reasoning.isEmpty();
@@ -267,6 +305,23 @@ public class SpringAIEngine implements AIEngine {
         Object metadata = output.getMetadata();
         String reasoningContent = extractReasoning(metadata);
 
+        // 提取工具调用
+        List<AssistantMessage.ToolCall> springToolCalls = output.getToolCalls();
+        List<cn.lightr.ai.core.tool.ToolCall> toolCalls = null;
+        if (springToolCalls != null && !springToolCalls.isEmpty()) {
+            toolCalls = springToolCalls.stream()
+                .map(tc -> cn.lightr.ai.core.tool.ToolCall.builder()
+                    .id(tc.id())
+                    .type(tc.type() != null ? tc.type() : "function")
+                    .function(cn.lightr.ai.core.tool.FunctionCall.builder()
+                        .name(tc.name())
+                        .arguments(tc.arguments())
+                        .build())
+                    .build())
+                .collect(Collectors.toList());
+            log.debug("Extracted {} tool calls from response", toolCalls.size());
+        }
+
         // 构建使用情况
         TokenUsage tokenUsage = null;
         var responseMetadata = response.getMetadata();
@@ -284,15 +339,37 @@ public class SpringAIEngine implements AIEngine {
                 ? result.getMetadata().getFinishReason().toLowerCase()
                 : StringConstants.FinishReason.STOP;
 
-        // 使用 createResponse 方法创建 OpenAI 格式响应
-        return ChatMessage.createResponse(
-                messageId,
-                modelName,
-                StringConstants.Role.ASSISTANT,
-                content,
-                reasoningContent,
-                finishReason,
-                tokenUsage
-        );
+        // 构建包含工具调用的 Message
+        ChatMessage.Message message = ChatMessage.Message.builder()
+                .role(StringConstants.Role.ASSISTANT)
+                .content(content)
+                .reasoningContent(reasoningContent)
+                .toolCalls(toolCalls)
+                .build();
+
+        // 构建 Choice
+        ChatMessage.Choice choice = ChatMessage.Choice.builder()
+                .index(0)
+                .message(message)
+                .finishReason(finishReason != null ? finishReason : StringConstants.FinishReason.STOP)
+                .build();
+
+        // 构建 Usage
+        ChatMessage.Usage usage = null;
+        if (tokenUsage != null) {
+            usage = ChatMessage.Usage.builder()
+                    .promptTokens(tokenUsage.getPromptTokens())
+                    .completionTokens(tokenUsage.getCompletionTokens())
+                    .totalTokens(tokenUsage.getTotalTokens())
+                    .build();
+        }
+
+        // 构建 ChatMessage
+        return ChatMessage.builder()
+                .id(messageId)
+                .model(modelName)
+                .choices(List.of(choice))
+                .usage(usage)
+                .build();
     }
 }

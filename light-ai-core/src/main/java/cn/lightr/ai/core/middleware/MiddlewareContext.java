@@ -83,6 +83,15 @@ public class MiddlewareContext {
     private ToolContext toolContext;
 
     /**
+     * 是否启用内部工具执行
+     * false 表示 Spring AI 不会自动执行工具，由调用方手动控制
+     * true 表示 Spring AI 会自动执行工具调用循环
+     * 默认为 false
+     */
+    @Builder.Default
+    private Boolean internalToolExecutionEnabled = false;
+
+    /**
      * 请求元数据
      */
     private Map<String, Object> metadata;

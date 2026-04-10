@@ -92,6 +92,15 @@ public class ChatRequest {
     private ToolContext toolContext;
 
     /**
+     * 是否启用内部工具执行
+     * false 表示 Spring AI 不会自动执行工具，由调用方手动控制
+     * true 表示 Spring AI 会自动执行工具调用循环
+     * 默认为 false，让 Agent 手动控制工具执行
+     */
+    @Builder.Default
+    private Boolean internalToolExecutionEnabled = false;
+
+    /**
      * 元数据
      * 用于传递额外的请求元数据
      */

@@ -25,8 +25,8 @@ public class ChatOptionsBuilder {
 
     /**
      * 根据ChatModel类型和请求参数构建ChatOptions
-     * <p>当请求包含 toolCallbacks / toolContext 时，各渠道使用自身 Options Builder
-     * 原生注入工具参数，不再经过 ToolCallingChatOptions 二次包装
+     * <p>当请求包含 toolCallbacks / toolContext 时，使用 ToolCallingChatOptions 包装
+     * 以支持 internalToolExecutionEnabled 选项
      *
      * @param chatModel ChatModel实例
      * @param request   引擎请求
@@ -37,19 +37,44 @@ public class ChatOptionsBuilder {
             return null;
         }
 
+        ChatOptions baseOptions;
+
         if (chatModel instanceof OpenAiChatModel) {
-            return buildOpenAiChatOptions(request);
+            baseOptions = buildOpenAiChatOptions(request);
         } else if (chatModel instanceof ZhiPuAiChatModel) {
-            return buildZhiPuAiChatOptions(request);
+            baseOptions = buildZhiPuAiChatOptions(request);
+        } else {
+            log.warn("未知的ChatModel类型: {}, 使用OpenAI兼容模式", chatModel.getClass().getName());
+            baseOptions = buildOpenAiChatOptions(request);
         }
 
-        // 可以添加其他类型的支持
-        // if (chatModel instanceof AnthropicChatModel) {
-        //     return buildAnthropicChatOptions(request);
-        // }
+        // 如果有工具调用，使用 ToolCallingChatOptions 包装以支持 internalToolExecutionEnabled
+        if (hasToolCalling(request)) {
+            ToolCallingChatOptions.Builder toolOptionsBuilder = ToolCallingChatOptions.builder();
 
-        log.warn("未知的ChatModel类型: {}, 使用OpenAI兼容模式", chatModel.getClass().getName());
-        return buildOpenAiChatOptions(request);
+            // 设置 internalToolExecutionEnabled，默认为 false（Agent 手动控制工具执行）
+            Boolean internalExecution = request.getInternalToolExecutionEnabled();
+            if (internalExecution == null) {
+                internalExecution = false; // 默认禁用自动执行，让 Agent 控制工具执行流程
+            }
+            toolOptionsBuilder.internalToolExecutionEnabled(internalExecution);
+
+            // 直接从 request 获取工具回调，而不是从 baseOptions
+            if (request.getToolCallbacks() != null && !request.getToolCallbacks().isEmpty()) {
+                toolOptionsBuilder.toolCallbacks(request.getToolCallbacks().toArray(new ToolCallback[0]));
+            }
+
+            // 直接从 request 获取工具上下文
+            if (request.getToolContext() != null) {
+                toolOptionsBuilder.toolContext(request.getToolContext().getContext());
+            }
+
+            log.debug("[ChatOptions] internalToolExecutionEnabled = {}", internalExecution);
+
+            return toolOptionsBuilder.build();
+        }
+
+        return baseOptions;
     }
 
     /**

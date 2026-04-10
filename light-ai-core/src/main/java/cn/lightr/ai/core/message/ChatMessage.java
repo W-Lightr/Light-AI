@@ -279,4 +279,53 @@ public class ChatMessage {
                 .usage(usage)
                 .build();
     }
+
+    // ============ 便捷方法 ============
+
+    /**
+     * 获取内容（从第一个 choice 的 message 中提取）
+     */
+    @JsonIgnore
+    public String getContent() {
+        if (choices == null || choices.isEmpty()) {
+            return null;
+        }
+        Message msg = choices.get(0).getMessage();
+        return msg != null ? msg.getContent() : null;
+    }
+
+    /**
+     * 获取工具调用列表（从第一个 choice 的 message 中提取）
+     */
+    @JsonIgnore
+    public List<ToolCall> getToolCalls() {
+        if (choices == null || choices.isEmpty()) {
+            return null;
+        }
+        Message msg = choices.get(0).getMessage();
+        return msg != null ? msg.getToolCalls() : null;
+    }
+
+    /**
+     * 获取推理内容（从第一个 choice 的 message 中提取）
+     */
+    @JsonIgnore
+    public String getReasoningContent() {
+        if (choices == null || choices.isEmpty()) {
+            return null;
+        }
+        Message msg = choices.get(0).getMessage();
+        return msg != null ? msg.getReasoningContent() : null;
+    }
+
+    /**
+     * 获取完成原因（从第一个 choice 中提取）
+     */
+    @JsonIgnore
+    public String getFinishReason() {
+        if (choices == null || choices.isEmpty()) {
+            return null;
+        }
+        return choices.get(0).getFinishReason();
+    }
 }
