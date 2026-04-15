@@ -17,6 +17,8 @@ package cn.lightr.ai.agent.config;
 
 import cn.lightr.ai.agent.builder.AgentBuilderFactory;
 import cn.lightr.ai.agent.core.ToolCallbackProvider;
+import cn.lightr.ai.agent.recorder.service.InMemoryPlanExecutionRecorder;
+import cn.lightr.ai.agent.recorder.service.PlanExecutionRecorder;
 import cn.lightr.ai.agent.service.*;
 import cn.lightr.ai.agent.tool.*;
 import cn.lightr.ai.agent.tool.builtins.BashExecuteTool;
@@ -77,6 +79,12 @@ public class AgentAutoConfiguration {
         return provider;
     }
 
+    @Bean
+    @ConditionalOnMissingBean
+    public PlanExecutionRecorder planExecutionRecorder() {
+        return new InMemoryPlanExecutionRecorder();
+    }
+
     /**
      * Get default built-in tools
      */
@@ -109,6 +117,7 @@ public class AgentAutoConfiguration {
             AgentInterruptionHelper agentInterruptionHelper,
             ParallelExecutionService parallelExecutionService,
             ToolCallbackProvider toolCallbackProvider,
+            PlanExecutionRecorder planExecutionRecorder,
             AgentProperties properties) {
 
         return new AgentBuilderFactory(
@@ -118,6 +127,7 @@ public class AgentAutoConfiguration {
             agentInterruptionHelper,
             parallelExecutionService,
             toolCallbackProvider,
+            planExecutionRecorder,
             properties
         );
     }

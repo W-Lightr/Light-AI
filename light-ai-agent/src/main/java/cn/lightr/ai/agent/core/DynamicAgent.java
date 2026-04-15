@@ -17,6 +17,11 @@ package cn.lightr.ai.agent.core;
 
 import cn.lightr.ai.agent.config.AgentProperties;
 import cn.lightr.ai.agent.model.AgentStreamingResult;
+import cn.lightr.ai.agent.recorder.entity.ActToolInfo;
+import cn.lightr.ai.agent.recorder.entity.AgentExecutionRecord;
+import cn.lightr.ai.agent.recorder.entity.PlanExecutionRecord;
+import cn.lightr.ai.agent.recorder.entity.ThinkActRecord;
+import cn.lightr.ai.agent.recorder.service.PlanExecutionRecorder;
 import cn.lightr.ai.agent.service.*;
 import cn.lightr.ai.agent.tool.*;
 import cn.lightr.ai.core.client.ChatRequest;
@@ -54,6 +59,26 @@ public class DynamicAgent extends ReActAgent {
     protected final ConversationMemoryLimitService conversationMemoryLimitService;
     protected final AgentInterruptionHelper agentInterruptionHelper;
     protected final ParallelExecutionService parallelExecutionService;
+
+    /**
+     * Execution recorder for tracking agent execution process
+     */
+    protected PlanExecutionRecorder recorder;
+
+    /**
+     * Current agent execution record
+     */
+    protected AgentExecutionRecord currentExecutionRecord;
+
+    /**
+     * Current ThinkAct record (for recording current think-act cycle)
+     */
+    protected ThinkActRecord currentThinkActRecord;
+
+    /**
+     * Round counter for think-act cycles within a step
+     */
+    protected int roundCounter = 0;
 
     protected List<Message> agentMessages = new ArrayList<>();
     protected List<Message> extraMessage = new ArrayList<>();
@@ -99,6 +124,71 @@ public class DynamicAgent extends ReActAgent {
         this.conversationMemoryLimitService = conversationMemoryLimitService;
         this.agentInterruptionHelper = agentInterruptionHelper;
         this.parallelExecutionService = parallelExecutionService;
+        this.roundCounter = 0;
+    }
+
+    /**
+     * Set execution recorder
+     *
+     * @param recorder PlanExecutionRecorder instance
+     */
+    public void setRecorder(PlanExecutionRecorder recorder) {
+        this.recorder = recorder;
+    }
+
+    /**
+     * Get execution recorder
+     *
+     * @return PlanExecutionRecorder instance
+     */
+    public PlanExecutionRecorder getRecorder() {
+        return this.recorder;
+    }
+
+    /**
+     * Initialize execution record when agent starts
+     *
+     * @param agentRequest Agent request/task
+     */
+    protected void initializeExecutionRecord(String agentRequest) {
+        if (recorder != null) {
+            // First, ensure PlanExecutionRecord exists (for polling API)
+            PlanExecutionRecord planRecord = recorder.getPlanExecutionRecord(currentPlanId);
+            if (planRecord == null) {
+                // Create PlanExecutionRecord if not exists
+                planRecord = recorder.recordPlanExecutionStart(currentPlanId, name, agentRequest);
+                log.info("Created PlanExecutionRecord for planId: {}", currentPlanId);
+            }
+
+            // Then, create AgentExecutionRecord
+            currentExecutionRecord = recorder.recordAgentExecutionStart(
+                currentPlanId,
+                id,
+                name,
+                description,
+                agentRequest,
+                properties.getMaxSteps()
+            );
+            log.info("Initialized execution record for agent: {}, recordId={}", name, currentExecutionRecord.getRecordId());
+        }
+    }
+
+    /**
+     * Complete execution record when agent finishes
+     *
+     * @param result Execution result
+     * @param errorMessage Error message if any
+     */
+    protected void completeExecutionRecord(String result, String errorMessage) {
+        if (recorder != null && currentExecutionRecord != null) {
+            // Complete AgentExecutionRecord
+            recorder.recordAgentExecutionCompletion(currentPlanId, id, result, errorMessage);
+            log.info("Completed execution record for agent: {}", name);
+
+            // Complete PlanExecutionRecord
+            recorder.recordPlanCompletion(currentPlanId, result);
+            log.info("Completed plan execution record: planId={}", currentPlanId);
+        }
     }
 
     @Override
@@ -109,6 +199,21 @@ public class DynamicAgent extends ReActAgent {
             log.info("Agent {} thinking interrupted for rootPlanId: {}", getName(), getRootPlanId());
             throw new TaskInterruptedException("Agent thinking interrupted");
         }
+
+        // Increment round counter for this think-act cycle
+        roundCounter++;
+
+        // Record thinking start
+        if (recorder != null) {
+            currentThinkActRecord = recorder.recordThinkingStart(
+                currentPlanId,
+                id,
+                nextStepPrompt,
+                currentStep,
+                roundCounter
+            );
+        }
+
 
         return executeWithRetry(properties.getMaxRetries());
     }
@@ -143,6 +248,21 @@ public class DynamicAgent extends ReActAgent {
                 // 3. User input (current task)
                 Message systemMessage = getThinkMessage();
                 Message currentStepEnvMessage = getNextStepWithEnvMessage();
+
+                // JManus-style: Add progressive tool call requirement hint
+                if (noToolSelectedCount > 0) {
+                    String toolCallRequirement = String.format(
+                        "\n\n IMPORTANT: You must call at least one tool to proceed. " +
+                        "Previous %d attempt(s) did not select any tools. " +
+                        "Do not provide explanations or reasoning - call a tool immediately. " +
+                        "Use 'terminate' tool if the task is complete.",
+                        noToolSelectedCount);
+
+                    // Append requirement to current step env message
+                    String enhancedEnvText = currentStepEnvMessage.getText() + toolCallRequirement;
+                    currentStepEnvMessage = new org.springframework.ai.chat.messages.UserMessage(enhancedEnvText);
+                    log.info("Added explicit tool call requirement hint (noToolSelectedCount: {})", noToolSelectedCount);
+                }
 
                 List<Message> allMessages = new ArrayList<>();
                 allMessages.add(systemMessage);  // System prompt should be first
@@ -207,25 +327,44 @@ public class DynamicAgent extends ReActAgent {
                         agentStreamingResult.getToolCalls().stream()
                             .map(AssistantMessage.ToolCall::name)
                             .toList());
+
+                    // Record thinking completion
+                    if (recorder != null && currentThinkActRecord != null) {
+                        recorder.recordThinkingCompletion(
+                            currentPlanId,
+                            currentThinkActRecord.getThinkActId(),
+                            agentStreamingResult.getResponseText(),
+                            true,
+                            inputTokenCount,
+                            agentStreamingResult.getOutputTokenCount(),
+                            properties.getDefaultModel()
+                        );
+                    }
+
+
                     return true;
                 }
 
                 // No tool calls - LLM responded with text only
+                // JManus-style: Auto-inject ThinkTool and add progressive prompts
                 String responseText = agentStreamingResult.getResponseText();
                 if (responseText != null && !responseText.isEmpty()) {
                     noToolSelectedCount++;
-                    log.info("LLM responded with text (no tool requests): {}",
+                    log.info("LLM responded with text (no tool requests, count={}): {}",
+                        noToolSelectedCount,
                         responseText.substring(0, Math.min(100, responseText.length())));
 
-                    // If no tools selected multiple times, create TerminateTool to end execution
-                    if (noToolSelectedCount >= 2) {
-                        log.warn("LLM has not selected tools for {} attempts. Creating TerminateTool.", noToolSelectedCount);
+                    // If no tools selected 3+ times, create TerminateTool to end execution gracefully
+                    if (noToolSelectedCount >= 3) {
+                        log.warn("LLM has not selected tools for {} attempts. Creating TerminateTool to end gracefully.", noToolSelectedCount);
                         createTerminateToolCall(responseText);
                         return true;
                     }
 
-                    // Continue to next retry with explicit tool requirement hint
-                    log.info("Retrying with explicit tool call requirement...");
+                    // JManus-style: Auto-inject ThinkTool for first 2 attempts
+                    log.info("Auto-injecting ThinkTool to wrap LLM's text response (attempt {})", noToolSelectedCount);
+                    createThinkToolCall(responseText);
+                    return true;
                 } else {
                     log.warn("LLM returned empty response, retrying...");
                 }
@@ -292,6 +431,22 @@ public class DynamicAgent extends ReActAgent {
         if (agentStreamingResult == null || !agentStreamingResult.hasToolCalls()) {
             return CompletableFuture.completedFuture(
                 new AgentExecResult("No tool calls available", AgentState.RUNNING));
+        }
+
+        // Record action start
+        if (recorder != null && currentThinkActRecord != null) {
+            recorder.recordActionStart(currentPlanId, currentThinkActRecord.getThinkActId());
+
+            // Record and publish each tool call
+            for (AssistantMessage.ToolCall toolCall : agentStreamingResult.getToolCalls()) {
+                ActToolInfo toolInfo = new ActToolInfo(
+                    toolCall.name(),
+                    toolCall.arguments(),
+                    toolCall.id()
+                );
+                recorder.recordToolCall(currentPlanId, currentThinkActRecord.getThinkActId(), toolInfo);
+
+                            }
         }
 
         return processTools(agentStreamingResult.getToolCalls());
@@ -364,6 +519,32 @@ public class DynamicAgent extends ReActAgent {
     }
 
     /**
+     * Record tool execution result
+     *
+     * @param toolCallId Tool call ID
+     * @param result Tool execution result
+     */
+    private void recordToolResult(String toolCallId, String result) {
+        if (recorder != null) {
+            recorder.recordToolResult(currentPlanId, toolCallId, result);
+        }
+
+    }
+
+    /**
+     * Record action completion
+     *
+     * @param actionResult Action result summary
+     * @param status Agent state
+     */
+    private void recordActionCompletion(String actionResult, AgentState status) {
+        if (recorder != null && currentThinkActRecord != null) {
+            recorder.recordActionCompletion(currentPlanId, currentThinkActRecord.getThinkActId(), actionResult, status);
+        }
+
+    }
+
+    /**
      * Add tool results to agent messages history
      *
      * @param toolCalls Tool calls that were executed
@@ -378,6 +559,9 @@ public class DynamicAgent extends ReActAgent {
 
             toolResultSummary.append("- Tool: ").append(tc.name()).append("\n");
             toolResultSummary.append("  Result: ").append(result.getOutput()).append("\n");
+
+            // Record tool result
+            recordToolResult(tc.id(), result.getOutput());
 
             // Track result for loop detection
             recentToolResults.add(result.getOutput());
@@ -409,6 +593,9 @@ public class DynamicAgent extends ReActAgent {
 
             toolResultSummary.append("- Tool: ").append(toolCall.name()).append("\n");
             toolResultSummary.append("  Result: ").append(result.getOutput()).append("\n");
+
+            // Record tool result
+            recordToolResult(toolCall.id(), result.getOutput());
 
             // Check if this is a terminate tool (isReturnDirect = true)
             ToolCallBackContext toolCtx = findToolContext(toolCall.name(), toolContextMap);
@@ -505,6 +692,33 @@ public class DynamicAgent extends ReActAgent {
 
         } catch (Exception e) {
             log.error("Failed to create TerminateTool call", e);
+        }
+    }
+
+    /**
+     * 当LLM使用文本响应但没有工具调用时创建ThinkTool调用
+     *
+     * @param message The LLM's text response
+     */
+    protected void createThinkToolCall(String message) {
+        try {
+            ObjectMapper mapper = new ObjectMapper();
+            Map<String, Object> thinkInput = new HashMap<>();
+            thinkInput.put("message", message != null ? message : "No response from LLM");
+
+            String arguments = mapper.writeValueAsString(thinkInput);
+            AssistantMessage.ToolCall thinkToolCall = new AssistantMessage.ToolCall(
+                UUID.randomUUID().toString(),
+                "function",
+                ThinkTool.name,
+                arguments
+            );
+
+            agentStreamingResult.setToolCalls(List.of(thinkToolCall));
+            log.info("Created ThinkTool call to wrap LLM text response");
+
+        } catch (Exception e) {
+            log.error("Failed to create ThinkTool call", e);
         }
     }
 
@@ -649,20 +863,22 @@ public class DynamicAgent extends ReActAgent {
             5. DO NOT repeat the same action - if a file write succeeded, the task is done
             6. DO NOT call the same tool multiple times with identical parameters
 
+            🌐 LANGUAGE REQUIREMENT:
+            - You MUST respond in Chinese (中文) for all outputs and summaries
+            - The terminate message should be a Chinese summary of what was accomplished
+            - Example: {"message": "文件已成功创建。任务完成。"}
+
             ⚠️ TASK COMPLETION RULE:
             - After successfully completing any action (writing file, executing command, etc.),
-              you MUST call the 'terminate' tool to signal completion
-            - Example: After writing to a file successfully, immediately call terminate with
-              {"message": "File written successfully. Task completed."}
+              you MUST call the 'terminate' tool to signal completion with a Chinese summary
+            - Example workflow:
+              1. Execute tool → 2. Receive result → 3. Call terminate with Chinese summary → 4. STOP
 
-            Workflow:
-            1. Analyze user request → 2. Execute tool → 3. Receive result → 4. If successful, call terminate
-
-            Example for "write a file":
-            1. Call: fs-write_file with {"file_path": "1.txt", "content": "..."}
-            2. Receive: "Successfully wrote X bytes to file"
-            3. Call: terminate with {"message": "File created successfully. Task completed."}
-            4. STOP - do not repeat file write
+            Example for "列出当前目录":
+            1. Call: bash_execute or list_directory tool
+            2. Receive: directory listing results
+            3. Call: terminate with {"message": "已列出当前目录内容，包含文件：xxx, xxx。任务完成。"}
+            4. STOP - 任务完成
 
             </system-reminder>
             """.formatted(osName, osVersion, osArch, currentDateTime, toolsDesc.toString());

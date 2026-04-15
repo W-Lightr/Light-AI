@@ -166,6 +166,44 @@ public abstract class BaseAgent implements Agent {
     }
 
     /**
+     * Run the agent with execution recording
+     *
+     * @param agentRequest Agent request/task
+     * @return Execution result
+     */
+    public CompletableFuture<AgentExecResult> runWithRecording(String agentRequest) {
+        // Initialize execution record
+        initializeExecutionRecord(agentRequest);
+
+        return run()
+            .thenApply(result -> {
+                // Complete execution record
+                String errorMessage = result.getState() == AgentState.ERROR ? result.getResult() : null;
+                completeExecutionRecord(result.getResult(), errorMessage);
+                return result;
+            });
+    }
+
+    /**
+     * 初始化执行记录 (由具有记录器的子类覆盖)
+     *
+     * @param agentRequest Agent request
+     */
+    protected void initializeExecutionRecord(String agentRequest) {
+        // Default: no recording
+    }
+
+    /**
+     * 完整的执行记录 (被recorder的子类覆盖)
+     *
+     * @param result Execution result
+     * @param errorMessage Error message
+     */
+    protected void completeExecutionRecord(String result, String errorMessage) {
+        // Default: no recording
+    }
+
+    /**
      * Recursive step execution
      *
      * @param stepNum Current step number

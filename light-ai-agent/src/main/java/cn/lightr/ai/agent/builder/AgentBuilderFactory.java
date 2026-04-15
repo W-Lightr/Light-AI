@@ -18,6 +18,7 @@ package cn.lightr.ai.agent.builder;
 import cn.lightr.ai.agent.config.AgentProperties;
 import cn.lightr.ai.agent.core.ConfigurableDynaAgent;
 import cn.lightr.ai.agent.core.ToolCallbackProvider;
+import cn.lightr.ai.agent.recorder.service.PlanExecutionRecorder;
 import cn.lightr.ai.agent.service.*;
 import cn.lightr.ai.agent.tool.ToolCallBiFunctionDef;
 import cn.lightr.ai.core.client.LightAIClient;
@@ -39,6 +40,7 @@ public class AgentBuilderFactory {
     private final AgentInterruptionHelper agentInterruptionHelper;
     private final ParallelExecutionService parallelExecutionService;
     private final ToolCallbackProvider toolCallbackProvider;
+    private final PlanExecutionRecorder recorder;
     private final AgentProperties properties;
 
     /**
@@ -51,6 +53,7 @@ public class AgentBuilderFactory {
             AgentInterruptionHelper agentInterruptionHelper,
             ParallelExecutionService parallelExecutionService,
             ToolCallbackProvider toolCallbackProvider,
+            PlanExecutionRecorder recorder,
             AgentProperties properties) {
 
         this.aiClient = aiClient;
@@ -59,6 +62,7 @@ public class AgentBuilderFactory {
         this.agentInterruptionHelper = agentInterruptionHelper;
         this.parallelExecutionService = parallelExecutionService;
         this.toolCallbackProvider = toolCallbackProvider;
+        this.recorder = recorder;
         this.properties = properties;
     }
 
@@ -75,6 +79,7 @@ public class AgentBuilderFactory {
             agentInterruptionHelper,
             parallelExecutionService,
             toolCallbackProvider,
+            recorder,
             properties
         );
     }
@@ -139,6 +144,7 @@ public class AgentBuilderFactory {
         private final AgentInterruptionHelper agentInterruptionHelper;
         private final ParallelExecutionService parallelExecutionService;
         private final ToolCallbackProvider toolCallbackProvider;
+        private final PlanExecutionRecorder recorder;
         private final AgentProperties properties;
 
         public ConfigurableAgentBuilder(
@@ -148,6 +154,7 @@ public class AgentBuilderFactory {
                 AgentInterruptionHelper agentInterruptionHelper,
                 ParallelExecutionService parallelExecutionService,
                 ToolCallbackProvider toolCallbackProvider,
+                PlanExecutionRecorder recorder,
                 AgentProperties properties) {
 
             this.aiClient = aiClient;
@@ -156,6 +163,7 @@ public class AgentBuilderFactory {
             this.agentInterruptionHelper = agentInterruptionHelper;
             this.parallelExecutionService = parallelExecutionService;
             this.toolCallbackProvider = toolCallbackProvider;
+            this.recorder = recorder;
             this.properties = properties;
         }
 
@@ -244,6 +252,11 @@ public class AgentBuilderFactory {
                 agentInterruptionHelper,
                 parallelExecutionService
             );
+
+            // Set recorder for execution tracking
+            if (recorder != null) {
+                agent.setRecorder(recorder);
+            }
 
             return agent;
         }
