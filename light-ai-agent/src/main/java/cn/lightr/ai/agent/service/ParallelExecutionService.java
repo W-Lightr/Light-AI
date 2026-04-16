@@ -22,6 +22,7 @@ import cn.lightr.ai.agent.tool.ToolContext;
 import cn.lightr.ai.agent.tool.ToolExecuteResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.tool.ToolCallback;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -80,23 +81,25 @@ public class ParallelExecutionService {
     }
 
     /**
-     * Execute tools in parallel
+     * Execute tools in parallel (supports MCP tools)
      *
      * @param toolCalls Tool calls to execute
      * @param toolContextMap Map of tool contexts
+     * @param mcpToolCallbacks MCP tool callbacks
      * @param context Tool context
      * @return List of execution results
      */
     public CompletableFuture<List<ToolExecuteResult>> executeToolsInParallel(
             List<AssistantMessage.ToolCall> toolCalls,
             Map<String, ToolCallBackContext> toolContextMap,
+            List<ToolCallback> mcpToolCallbacks,
             ToolContext context) {
 
         List<CompletableFuture<ToolExecuteResult>> futures = new ArrayList<>();
 
         for (AssistantMessage.ToolCall toolCall : toolCalls) {
             CompletableFuture<ToolExecuteResult> future = CompletableFuture.supplyAsync(() -> {
-                return executeSingleTool(toolCall, toolContextMap, context);
+                return executeSingleTool(toolCall, toolContextMap, mcpToolCallbacks, context);
             }, executorService);
 
             futures.add(future);
@@ -118,16 +121,18 @@ public class ParallelExecutionService {
     }
 
     /**
-     * Execute a single tool
+     * Execute a single tool (supports MCP tools)
      *
      * @param toolCall Tool call
      * @param toolContextMap Map of tool contexts
+     * @param mcpToolCallbacks MCP tool callbacks
      * @param context Tool context
      * @return Execution result
      */
     public ToolExecuteResult executeSingleTool(
             AssistantMessage.ToolCall toolCall,
             Map<String, ToolCallBackContext> toolContextMap,
+            List<ToolCallback> mcpToolCallbacks,
             ToolContext context) {
 
         String toolName = toolCall.name();
@@ -135,6 +140,24 @@ public class ParallelExecutionService {
 
         log.debug("Executing tool: {} with arguments: {}", toolName, arguments);
 
+        // Check if this is an MCP tool
+        if (mcpToolCallbacks != null) {
+            for (ToolCallback mcpCallback : mcpToolCallbacks) {
+                if (mcpCallback.getToolDefinition().name().equals(toolName)) {
+                    try {
+                        log.info("Executing MCP tool: {}", toolName);
+                        String result = mcpCallback.call(arguments);
+                        log.info("MCP tool {} executed successfully", toolName);
+                        return ToolExecuteResult.success(result);
+                    } catch (Exception e) {
+                        log.error("Error executing MCP tool: {}", toolName, e);
+                        return ToolExecuteResult.error("MCP tool error: " + e.getMessage());
+                    }
+                }
+            }
+        }
+
+        // Regular tool execution
         ToolCallBackContext toolContext = toolContextMap.get(toolName);
         if (toolContext == null) {
             log.error("Tool not found: {}", toolName);

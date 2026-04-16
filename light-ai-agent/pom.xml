@@ -34,6 +34,14 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- Light AI MCP Client (optional for MCP tool integration) -->
+        <dependency>
+            <groupId>cn.lightr.ai</groupId>
+            <artifactId>light-ai-mcp-client</artifactId>
+            <version>${project.version}</version>
+            <optional>true</optional>
+        </dependency>
+
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>

@@ -22,11 +22,14 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
 import java.util.*;
+import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Tool callback provider (JManus-aligned)
  * Provides Spring AI ToolCallback from ToolCallBiFunctionDef
+ *
+ * Supports MCP tool integration via SyncMcpToolCallbackProvider
  *
  * @author Lightr
  */
@@ -35,6 +38,17 @@ public class ToolCallbackProvider {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Map<String, ToolCallBackContext> toolCallBackContextMap = new ConcurrentHashMap<>();
+
+    /**
+     * MCP Tool Callback Provider (optional, injected by Spring if available)
+     * When configured, MCP tools are automatically discovered and merged
+     */
+    private org.springframework.ai.mcp.SyncMcpToolCallbackProvider mcpToolCallbackProvider;
+
+    /**
+     * Cached MCP tool callbacks (refreshed when MCP provider changes)
+     */
+    private volatile List<ToolCallback> cachedMcpCallbacks = new ArrayList<>();
 
     /**
      * Register a tool
@@ -160,21 +174,59 @@ public class ToolCallbackProvider {
      * @return List of tool callbacks
      */
     public List<ToolCallback> getToolCallbacks(List<String> toolKeys) {
-        if (toolKeys == null || toolKeys.isEmpty()) {
-            return toolCallBackContextMap.values().stream()
-                .map(ToolCallBackContext::getToolCallback)
-                .toList();
-        }
+        List<ToolCallback> allCallbacks = new ArrayList<>();
 
-        List<ToolCallback> callbacks = new ArrayList<>();
-        for (String key : toolKeys) {
-            ToolCallBackContext context = findToolContext(key);
-            if (context != null && context.hasToolCallback()) {
-                callbacks.add(context.getToolCallback());
+        // Add registered tools
+        if (toolKeys == null || toolKeys.isEmpty()) {
+            allCallbacks.addAll(toolCallBackContextMap.values().stream()
+                .map(ToolCallBackContext::getToolCallback)
+                .toList());
+        } else {
+            for (String key : toolKeys) {
+                ToolCallBackContext context = findToolContext(key);
+                if (context != null && context.hasToolCallback()) {
+                    allCallbacks.add(context.getToolCallback());
+                }
             }
         }
 
-        return callbacks;
+        // Merge MCP tools if available
+        allCallbacks.addAll(getMcpToolCallbacks());
+
+        return allCallbacks;
+    }
+
+    /**
+     * Get MCP tool callbacks (lazy load)
+     */
+    public List<ToolCallback> getMcpToolCallbacks() {
+        if (mcpToolCallbackProvider == null) {
+            return cachedMcpCallbacks;
+        }
+
+        // Refresh cache if MCP provider exists
+        try {
+            ToolCallback[] mcpCallbacks = mcpToolCallbackProvider.getToolCallbacks();
+            if (mcpCallbacks != null && mcpCallbacks.length > 0) {
+                cachedMcpCallbacks = Arrays.asList(mcpCallbacks);
+                log.info("Loaded {} MCP tools: {}", mcpCallbacks.length,
+                    Arrays.stream(mcpCallbacks).map(c -> c.getToolDefinition().name()).toList());
+            }
+        } catch (Exception e) {
+            log.warn("Failed to get MCP tool callbacks", e);
+        }
+
+        return cachedMcpCallbacks;
+    }
+
+    /**
+     * Set MCP Tool Callback Provider (for Spring injection)
+     */
+    public void setMcpToolCallbackProvider(org.springframework.ai.mcp.SyncMcpToolCallbackProvider provider) {
+        this.mcpToolCallbackProvider = provider;
+        // Clear cache to force refresh
+        this.cachedMcpCallbacks = new ArrayList<>();
+        log.info("MCP Tool Callback Provider configured");
     }
 
     /**
@@ -222,21 +274,29 @@ public class ToolCallbackProvider {
     }
 
     /**
-     * Get all registered tool keys
+     * Get all registered tool keys (including MCP tools)
      *
      * @return Set of tool keys
      */
     public Set<String> getToolKeys() {
-        return Collections.unmodifiableSet(toolCallBackContextMap.keySet());
+        Set<String> allKeys = new HashSet<>(toolCallBackContextMap.keySet());
+
+        // Add MCP tool names
+        List<ToolCallback> mcpCallbacks = getMcpToolCallbacks();
+        for (ToolCallback callback : mcpCallbacks) {
+            allKeys.add(callback.getToolDefinition().name());
+        }
+
+        return allKeys;
     }
 
     /**
-     * Get tool count
+     * Get tool count (including MCP tools)
      *
-     * @return Number of registered tools
+     * @return Number of registered tools + MCP tools
      */
     public int getToolCount() {
-        return toolCallBackContextMap.size();
+        return toolCallBackContextMap.size() + getMcpToolCallbacks().size();
     }
 
     /**

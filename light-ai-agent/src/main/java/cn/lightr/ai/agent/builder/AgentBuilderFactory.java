@@ -253,6 +253,12 @@ public class AgentBuilderFactory {
                 parallelExecutionService
             );
 
+            // Set ToolCallbackProvider first (contains MCP tools from Spring injection)
+            agent.setToolCallbackProvider(toolCallbackProvider);
+
+            // Re-initialize to merge configured tools with MCP tools
+            agent.initializeToolProvider();
+
             // Set recorder for execution tracking
             if (recorder != null) {
                 agent.setRecorder(recorder);

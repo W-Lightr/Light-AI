@@ -26,6 +26,7 @@ import org.springframework.ai.tool.ToolCallback;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -112,16 +113,22 @@ public class ConfigurableDynaAgent extends DynamicAgent {
         this.configuredTools = new ArrayList<>();
         if (tools != null) {
             this.configuredTools.addAll(tools);
-            initializeToolProvider();
+            // Don't auto-initialize here - let AgentBuilderFactory control the timing
+            // to properly merge MCP tools first
         }
     }
 
 
     /**
      * Initialize tool provider with configured tools
+     * Uses existing ToolCallbackProvider if already set (e.g., from Spring injection with MCP tools)
      */
-    protected void initializeToolProvider() {
-        ToolCallbackProvider provider = new ToolCallbackProvider();
+    public void initializeToolProvider() {
+        // Use existing provider if already set (e.g., with MCP tools injected)
+        ToolCallbackProvider provider = toolCallbackProvider;
+        if (provider == null) {
+            provider = new ToolCallbackProvider();
+        }
 
         // Register configured tools
         for (ToolCallBiFunctionDef<?> tool : configuredTools) {
@@ -153,22 +160,16 @@ public class ConfigurableDynaAgent extends DynamicAgent {
 
     @Override
     public List<ToolCallback> getToolCallList() {
-        // If availableToolKeys is empty and we have configured tools, use them
-        if ((availableToolKeys == null || availableToolKeys.isEmpty()) &&
-            toolCallbackProvider != null) {
-
-            List<ToolCallback> callbacks = new ArrayList<>();
-            for (ToolCallBackContext context : toolCallbackProvider.getAllToolCallBackContexts().values()) {
-                if (context.hasToolCallback()) {
-                    callbacks.add(context.getToolCallback());
-                }
-            }
-
-            log.debug("Agent {} returning {} tool callbacks", getName(), callbacks.size());
-            return callbacks;
+        if (toolCallbackProvider == null) {
+            return Collections.emptyList();
         }
 
-        return super.getToolCallList();
+        // Use ToolCallbackProvider.getToolCallbacks() which includes MCP tools
+        // Pass null to get all tools (both registered and MCP)
+        List<ToolCallback> callbacks = toolCallbackProvider.getToolCallbacks(null);
+
+        log.debug("Agent {} returning {} tool callbacks (including MCP)", getName(), callbacks.size());
+        return callbacks;
     }
 
     @Override

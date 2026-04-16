@@ -302,3 +302,68 @@ ChatRequest quickRequest = ChatRequest.builder()
 ### Next Steps
 
 - None - task complete
+
+
+## Session 6: Agent执行记录系统与轮询API实现
+
+**Date**: 2026-04-16
+**Task**: Agent执行记录系统与轮询API实现
+
+### Summary
+
+## 主要功能
+
+| 功能 | 描述 |
+|------|------|
+| 执行记录系统 | 四层记录结构: Plan → Agent → ThinkAct → ToolInfo |
+| 轮询API | 替代SSE，更稳定的执行监控方式 |
+| 中文输出 | 系统提示词强制中文响应 |
+| 前端增强 | 详细/简洁模式切换，完整执行过程展示 |
+
+## 关键改动
+
+| 文件 | 改动 |
+|------|------|
+| DynamicAgent.java | 移除SSE代码，添加中文提示词，执行记录集成 |
+| PlanExecutionRecorder | 接口设计，支持自定义存储实现 |
+| InMemoryPlanExecutionRecorder | @ConditionalOnMissingBean自动禁用机制 |
+| AgentBuilderFactory | 重构构造器，移除eventPublisher |
+| AgentAutoConfiguration | 注册recorder bean |
+| PollingExecutionController | 轮询API，返回完整ThinkAct详情 |
+| polling.html | 详细/简洁模式切换UI |
+
+## 架构设计
+
+- **依赖模块职责**: 只提供接口和默认内存实现
+- **应用方职责**: 提供Controller、自定义存储实现
+- **自动禁用**: 用户自定义实现会自动禁用InMemory版本
+
+## 已删除文件
+
+- ExecutionEventPublisher.java
+- ExecutionEvent.java
+- ExecutionEventType.java
+- ExecutionStatusController.java (依赖模块不应有Controller)
+- SseExecutionController.java
+
+### Main Changes
+
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `587cddc` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

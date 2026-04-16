@@ -26,10 +26,12 @@ import cn.lightr.ai.agent.tool.builtins.ReadFileTool;
 import cn.lightr.ai.agent.tool.builtins.WriteFileTool;
 import cn.lightr.ai.agent.tool.builtins.ListDirectoryTool;
 import cn.lightr.ai.core.client.LightAIClient;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,9 +39,12 @@ import java.util.List;
 /**
  * Agent auto configuration (JManus-aligned)
  *
+ * Loads after MCP configuration to allow MCP tool injection
+ *
  * @author Lightr
  */
-@Configuration
+@Slf4j
+@AutoConfiguration(afterName = "cn.lightr.ai.mcp.client.common.autoconfigure.McpToolCallbackAutoConfiguration")
 @EnableConfigurationProperties(AgentProperties.class)
 public class AgentAutoConfiguration {
 
@@ -69,12 +74,20 @@ public class AgentAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ToolCallbackProvider toolCallbackProvider() {
+    public ToolCallbackProvider toolCallbackProvider(
+            ObjectProvider<org.springframework.ai.mcp.SyncMcpToolCallbackProvider> mcpProvider) {
         ToolCallbackProvider provider = new ToolCallbackProvider();
 
         // Register default tools
         List<ToolCallBiFunctionDef<?>> defaultTools = getDefaultTools();
         provider.registerTools(defaultTools);
+
+        // Configure MCP if available (ObjectProvider handles optional dependency)
+        org.springframework.ai.mcp.SyncMcpToolCallbackProvider mcp = mcpProvider.getIfAvailable();
+        if (mcp != null) {
+            provider.setMcpToolCallbackProvider(mcp);
+            log.info("MCP tools integrated into ToolCallbackProvider");
+        }
 
         return provider;
     }
