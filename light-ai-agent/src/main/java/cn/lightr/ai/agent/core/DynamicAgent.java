@@ -128,6 +128,22 @@ public class DynamicAgent extends ReActAgent {
     }
 
     /**
+     * Reset agent state and clear conversation history
+     * Call this before starting a new task if reusing the same agent instance
+     */
+    public void reset() {
+        agentMessages.clear();
+        extraMessage.clear();
+        recentToolResults.clear();
+        recentToolNames.clear();
+        llmCallExceptions.clear();
+        currentStep = 0;
+        roundCounter = 0;
+        state = AgentState.IDLE;
+        log.info("Agent {} reset - all history cleared", name);
+    }
+
+    /**
      * Set execution recorder
      *
      * @param recorder PlanExecutionRecorder instance
@@ -229,6 +245,8 @@ public class DynamicAgent extends ReActAgent {
         int attempt = 0;
         int noToolSelectedCount = 0;
         llmCallExceptions.clear();
+        recentToolResults.clear();
+        recentToolNames.clear();
 
         while (attempt < maxRetries) {
             attempt++;

@@ -147,7 +147,13 @@ public abstract class BaseAgent implements Agent {
     }
 
     /**
-     * Run the agent
+     * Reset agent state and clear conversation history
+     * Call this when starting a NEW conversation session (not each run within same session)
+     */
+    public abstract void reset();
+
+    /**
+     * Run the agent (keeps conversation history within same session)
      *
      * @return Execution result
      */

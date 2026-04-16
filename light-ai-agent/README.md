@@ -236,6 +236,121 @@ agent.addTool(new ReadFileTool());
 agent.addTools(List.of(new WriteFileTool(), new BashExecuteTool()));
 ```
 
+## MCP 工具集成
+
+### 简介
+
+Light AI Agent 支持 MCP (Model Context Protocol) 工具集成，可以自动发现并执行 MCP Server 提供的工具。
+
+### 配置
+
+#### 1. 添加 MCP Client 依赖
+
+```xml
+<dependency>
+    <groupId>cn.lightr.ai</groupId>
+    <artifactId>light-ai-mcp-client</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
+
+#### 2. 配置 MCP Server
+
+**STDIO 方式（本地进程）：**
+
+```yaml
+lightr:
+  ai:
+    mcp:
+      client:
+        enabled: true
+        type: SYNC
+        stdio:
+          connections:
+            pandoc:
+              command: uvx
+              args:
+                - mcp-pandoc
+```
+
+**SSE 方式（远程服务）：**
+
+```yaml
+lightr:
+  ai:
+    mcp:
+      client:
+        enabled: true
+        type: SYNC
+        sse:
+          connections:
+            my-server:
+              url: http://localhost:8080
+              sse-endpoint: /sse
+```
+
+### 使用
+
+MCP 工具自动注入到 Agent，无需手动配置：
+
+```java
+@Autowired
+private AgentBuilderFactory agentBuilderFactory;
+
+public void executeWithMcp() {
+    // 创建 Agent - MCP 工具自动可用
+    ConfigurableDynaAgent agent = agentBuilderFactory.createConfigurableBuilder()
+        .name("McpAgent")
+        .description("Agent with MCP tools")
+        .nextStepPrompt("使用 convert_contents 将 markdown 转换为 docx")
+        .maxSteps(10)
+        .build();
+
+    // MCP 工具（如 convert_contents）自动在工具列表中
+    agent.runWithRecording("转换文档")
+        .thenAccept(result -> {
+            System.out.println("结果: " + result.getResult());
+        });
+}
+```
+
+### 查看可用工具
+
+```java
+@GetMapping("/tools")
+public Map<String, Object> getTools() {
+    ToolCallbackProvider provider = agent.getToolCallbackProvider();
+    
+    return Map.of(
+        "toolCount", provider.getToolCount(),
+        "registeredTools", provider.getToolKeys(),
+        "mcpTools", provider.getMcpToolCallbacks().stream()
+            .map(c -> c.getToolDefinition().name())
+            .toList()
+    );
+}
+```
+
+### MCP 工具执行原理
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    ToolCallbackProvider                      │
+│  ┌──────────────────────┐  ┌──────────────────────────────┐│
+│  │  Registered Tools    │  │     MCP Tools                ││
+│  │  (ToolCallBiFunction)│  │  (SyncMcpToolCallbackProvider)││
+│  │  - think             │  │  - convert_contents          ││
+│  │  - write_file        │  │  - other_mcp_tools           ││
+│  │  - bash-execute      │  │                              ││
+│  └──────────────────────┘  └──────────────────────────────┘│
+│                              ↓                               │
+│                    getToolCallbacks()                        │
+│                    合并返回所有工具                           │
+└─────────────────────────────────────────────────────────────┘
+```
+
+MCP 工具通过 `ToolCallback.call(arguments)` 直接执行，无需额外的处理层。
+
 ## 执行状态
 
 Agent 执行过程中可能的状态：
@@ -273,11 +388,25 @@ ChatRequest request = ChatRequest.builder()
 
 ### 3. 循环检测
 
-自动检测工具调用循环：
+智能循环检测，避免误判：
 
-- 相同工具连续调用 3 次触发检测
-- 相同结果重复出现触发检测
-- 自动压缩内存打破循环
+| 检测规则 | 说明 |
+|----------|------|
+| **辅助工具排除** | `think`、`terminate`、`system_*` 不计入循环 |
+| **相同参数检测** | 相同工具 + 相同参数重复 3 次触发 |
+| **相同结果检测** | 连续 3 次完全相同的结果触发 |
+
+```java
+// 辅助工具白名单 - 合理使用不算循环
+private boolean isAuxiliaryTool(String toolName) {
+    return toolName.equals("think") ||
+           toolName.equals("terminate") ||
+           toolName.startsWith("system_");
+}
+```
+
+- 检测到循环后自动压缩内存
+- 保留关键信息，打破无效循环
 
 ### 4. 并行执行
 
@@ -448,7 +577,8 @@ public void queryExecutionHistory(String planId) {
 │  │  │  └─────────────────────────────────────┘     │     │    │
 │  │  │  - executeWithRetry()                        │     │    │
 │  │  │  - processTools()                            │     │    │
-│  │  │  - loopDetection                             │     │    │
+│  │  │  - executeMcpTool()  ← MCP工具执行           │     │    │
+│  │  │  - isLoopDetected()  ← 智能循环检测          │     │    │
 │  │  └─────────────────────────────────────────────┘     │    │
 │  │  - configurable tools                              │    │
 │  │  - dynamic tool registration                       │    │
@@ -474,9 +604,20 @@ public void queryExecutionHistory(String planId) {
 │                       Tool System                            │
 │  ┌───────────────────────────────────────────────────────┐  │
 │  │              ToolCallbackProvider                      │  │
-│  │  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────────┐  │  │
-│  │  │Terminate│ │  Think  │ │  Bash   │ │ FileSystem  │  │  │
-│  │  └─────────┘ └─────────┘ └─────────┘ └─────────────┘  │  │
+│  │  ┌─────────────────────────────────────────────────┐  │  │
+│  │  │            本地工具 (ToolCallBiFunctionDef)      │  │  │
+│  │  │  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐ │  │  │
+│  │  │  │Terminate│ │  Think  │ │  Bash   │ │  File   │ │  │  │
+│  │  │  └─────────┘ └─────────┘ └─────────┘ └─────────┘ │  │  │
+│  │  └─────────────────────────────────────────────────┘  │  │
+│  │  ┌─────────────────────────────────────────────────┐  │  │
+│  │  │          MCP 工具 (SyncMcpToolCallbackProvider) │  │  │
+│  │  │  ┌─────────────────┐ ┌───────────────────────┐  │  │  │
+│  │  │  │ convert_contents│ │  other_mcp_tools     │  │  │  │
+│  │  │  └─────────────────┘ └───────────────────────┘  │  │  │
+│  │  └─────────────────────────────────────────────────┘  │  │
+│  │                    ↓ getToolCallbacks()               │  │
+│  │              合并返回所有可用工具                       │  │
 │  └───────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────┘
 ```
