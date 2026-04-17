@@ -152,8 +152,7 @@ public class WriteFileTool extends AbstractBaseTool<WriteFileTool.WriteFileInput
             String result = String.format(
                 "✅ SUCCESS: Wrote %d bytes (%d lines) to file: %s\n" +
                 "Mode: %s, Encoding: %s\n\n" +
-                "The file has been written successfully. The task is complete.\n" +
-                "You should now call the 'terminate' tool to finish.",
+                "The file has been written successfully. The task is complete.",
                 content.length(), lineCount, filePath,
                 append ? "append" : "overwrite",
                 charset.name()

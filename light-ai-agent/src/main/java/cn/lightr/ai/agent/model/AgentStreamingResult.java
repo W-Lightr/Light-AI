@@ -40,6 +40,12 @@ public class AgentStreamingResult {
     private String responseText;
 
     /**
+     * Reasoning/thinking content from thinking models (e.g., DeepSeek R1)
+     * Stored in AssistantMessage.metadata as "thinking"
+     */
+    private String reasoningText;
+
+    /**
      * Input token count
      */
     private int inputTokenCount;
@@ -60,15 +66,18 @@ public class AgentStreamingResult {
      *
      * @param toolCalls Tool calls
      * @param responseText Response text
+     * @param reasoningText Reasoning/thinking content
      * @param inputTokenCount Input token count
      * @param outputTokenCount Output token count
      */
     public AgentStreamingResult(List<AssistantMessage.ToolCall> toolCalls,
                                  String responseText,
+                                 String reasoningText,
                                  int inputTokenCount,
                                  int outputTokenCount) {
         this.toolCalls = toolCalls;
         this.responseText = responseText;
+        this.reasoningText = reasoningText;
         this.inputTokenCount = inputTokenCount;
         this.outputTokenCount = outputTokenCount;
     }
@@ -80,6 +89,15 @@ public class AgentStreamingResult {
      */
     public boolean hasToolCalls() {
         return toolCalls != null && !toolCalls.isEmpty();
+    }
+
+    /**
+     * Check if there is reasoning content
+     *
+     * @return true if has reasoning
+     */
+    public boolean hasReasoning() {
+        return reasoningText != null && !reasoningText.isEmpty();
     }
 
     /**

@@ -17,7 +17,6 @@ package cn.lightr.ai.agent.core;
 
 import cn.lightr.ai.agent.config.AgentProperties;
 import cn.lightr.ai.agent.tool.SystemErrorReportTool;
-import cn.lightr.ai.agent.tool.TerminateTool;
 import cn.lightr.ai.agent.tool.ToolCallBackContext;
 import cn.lightr.ai.agent.tool.ToolExecuteResult;
 import cn.lightr.ai.core.client.LightAIClient;
@@ -316,29 +315,15 @@ public abstract class BaseAgent implements Agent {
 
     /**
      * Terminate agent execution with summary
+     * Now simply returns the summary as the result (no TerminateTool needed)
      *
      * @param summary Summary string
      * @return CompletableFuture with termination result
      */
     protected CompletableFuture<AgentExecResult> terminateWithSummary(String summary) {
-        try {
-            log.info("Agent {} terminating with summary", name);
-
-            TerminateTool terminateTool = new TerminateTool(currentPlanId, "message", objectMapper);
-
-            Map<String, Object> terminationData = new HashMap<>();
-            terminationData.put("message", "Agent execution terminated. Summary: " + summary);
-
-            ToolExecuteResult result = terminateTool.run(terminationData);
-
-            return CompletableFuture.completedFuture(
-                new AgentExecResult(result.getOutput(), AgentState.FINISHED));
-
-        } catch (Exception e) {
-            log.error("Failed to terminate agent with summary", e);
-            return CompletableFuture.completedFuture(
-                new AgentExecResult("Terminate failed: " + e.getMessage(), AgentState.ERROR));
-        }
+        log.info("Agent {} terminating with summary", name);
+        return CompletableFuture.completedFuture(
+            new AgentExecResult(summary, AgentState.FINISHED));
     }
 
     /**

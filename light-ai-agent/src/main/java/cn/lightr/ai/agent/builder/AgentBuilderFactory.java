@@ -20,9 +20,11 @@ import cn.lightr.ai.agent.core.ConfigurableDynaAgent;
 import cn.lightr.ai.agent.core.ToolCallbackProvider;
 import cn.lightr.ai.agent.recorder.service.PlanExecutionRecorder;
 import cn.lightr.ai.agent.service.*;
+import cn.lightr.ai.agent.session.service.SessionMemoryService;
+import cn.lightr.ai.agent.session.storage.ConversationHistoryStorage;
 import cn.lightr.ai.agent.tool.ToolCallBiFunctionDef;
 import cn.lightr.ai.core.client.LightAIClient;
-import cn.lightr.ai.memory.service.ChatMemoryService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.Message;
 
 import java.util.ArrayList;
@@ -34,6 +36,7 @@ import java.util.List;
  *
  * @author Lightr
  */
+@Slf4j
 public class AgentBuilderFactory {
 
     private final LightAIClient aiClient;
@@ -44,7 +47,8 @@ public class AgentBuilderFactory {
     private final ToolCallbackProvider toolCallbackProvider;
     private final PlanExecutionRecorder recorder;
     private final AgentProperties properties;
-    private final ChatMemoryService chatMemoryService; // 可选，用于会话历史持久化
+    private final SessionMemoryService sessionMemoryService;
+    private final ConversationHistoryStorage conversationHistoryStorage; // 对话历史存储
 
     /**
      * Constructor
@@ -64,7 +68,7 @@ public class AgentBuilderFactory {
     }
 
     /**
-     * Constructor with ChatMemoryService (for session history persistence)
+     * Constructor with SessionMemoryService
      */
     public AgentBuilderFactory(
             LightAIClient aiClient,
@@ -75,7 +79,26 @@ public class AgentBuilderFactory {
             ToolCallbackProvider toolCallbackProvider,
             PlanExecutionRecorder recorder,
             AgentProperties properties,
-            ChatMemoryService chatMemoryService) {
+            SessionMemoryService sessionMemoryService) {
+        this(aiClient, streamingResponseHandler, conversationMemoryLimitService,
+             agentInterruptionHelper, parallelExecutionService, toolCallbackProvider,
+             recorder, properties, sessionMemoryService, null);
+    }
+
+    /**
+     * Constructor with SessionMemoryService and ConversationHistoryStorage
+     */
+    public AgentBuilderFactory(
+            LightAIClient aiClient,
+            StreamingResponseHandler streamingResponseHandler,
+            ConversationMemoryLimitService conversationMemoryLimitService,
+            AgentInterruptionHelper agentInterruptionHelper,
+            ParallelExecutionService parallelExecutionService,
+            ToolCallbackProvider toolCallbackProvider,
+            PlanExecutionRecorder recorder,
+            AgentProperties properties,
+            SessionMemoryService sessionMemoryService,
+            ConversationHistoryStorage conversationHistoryStorage) {
 
         this.aiClient = aiClient;
         this.streamingResponseHandler = streamingResponseHandler;
@@ -85,7 +108,8 @@ public class AgentBuilderFactory {
         this.toolCallbackProvider = toolCallbackProvider;
         this.recorder = recorder;
         this.properties = properties;
-        this.chatMemoryService = chatMemoryService;
+        this.sessionMemoryService = sessionMemoryService;
+        this.conversationHistoryStorage = conversationHistoryStorage;
     }
 
     /**
@@ -103,7 +127,8 @@ public class AgentBuilderFactory {
             toolCallbackProvider,
             recorder,
             properties,
-            chatMemoryService
+            sessionMemoryService,
+            conversationHistoryStorage
         );
     }
 
@@ -148,6 +173,7 @@ public class AgentBuilderFactory {
     /**
      * Configurable Agent Builder
      */
+    @Slf4j
     public static class ConfigurableAgentBuilder {
 
         private String name = "DefaultAgent";
@@ -160,7 +186,8 @@ public class AgentBuilderFactory {
         private int maxSteps = 20;
         private final List<ToolCallBiFunctionDef<?>> tools = new ArrayList<>();
         private List<String> toolKeys;
-        private String sessionId; // 会话ID，用于加载历史上下文
+        private String sessionId;
+        private List<Message> history; // Conversation history from previous requests
 
         private final LightAIClient aiClient;
         private final StreamingResponseHandler streamingResponseHandler;
@@ -170,7 +197,8 @@ public class AgentBuilderFactory {
         private final ToolCallbackProvider toolCallbackProvider;
         private final PlanExecutionRecorder recorder;
         private final AgentProperties properties;
-        private final ChatMemoryService chatMemoryService;
+        private final SessionMemoryService sessionMemoryService;
+        private final ConversationHistoryStorage conversationHistoryStorage;
 
         public ConfigurableAgentBuilder(
                 LightAIClient aiClient,
@@ -181,7 +209,8 @@ public class AgentBuilderFactory {
                 ToolCallbackProvider toolCallbackProvider,
                 PlanExecutionRecorder recorder,
                 AgentProperties properties,
-                ChatMemoryService chatMemoryService) {
+                SessionMemoryService sessionMemoryService,
+                ConversationHistoryStorage conversationHistoryStorage) {
 
             this.aiClient = aiClient;
             this.streamingResponseHandler = streamingResponseHandler;
@@ -191,7 +220,8 @@ public class AgentBuilderFactory {
             this.toolCallbackProvider = toolCallbackProvider;
             this.recorder = recorder;
             this.properties = properties;
-            this.chatMemoryService = chatMemoryService;
+            this.sessionMemoryService = sessionMemoryService;
+            this.conversationHistoryStorage = conversationHistoryStorage;
         }
 
         public ConfigurableAgentBuilder name(String name) {
@@ -250,14 +280,25 @@ public class AgentBuilderFactory {
         }
 
         /**
-         * Set session ID for conversation history loading
-         * If ChatMemoryService is available, agent will load previous conversation history
+         * Set session ID for Session Memory
          *
          * @param sessionId Session/conversation ID
          * @return Builder
          */
         public ConfigurableAgentBuilder sessionId(String sessionId) {
             this.sessionId = sessionId;
+            return this;
+        }
+
+        /**
+         * Set conversation history from previous requests
+         * This is critical for maintaining context across multiple requests
+         *
+         * @param history List of messages from previous conversation (user, assistant, tool results)
+         * @return Builder
+         */
+        public ConfigurableAgentBuilder history(List<Message> history) {
+            this.history = history;
             return this;
         }
 
@@ -303,20 +344,43 @@ public class AgentBuilderFactory {
                 agent.setRecorder(recorder);
             }
 
-            // Load conversation history if sessionId is provided and ChatMemoryService is available
-            if (sessionId != null && chatMemoryService != null) {
-                try {
-                    List<Message> history = chatMemoryService.getHistory(sessionId).block();
-                    if (history != null && !history.isEmpty()) {
-                        agent.setAgentMessages(history);
-                    }
-                    agent.setConversationId(sessionId);
-                } catch (Exception e) {
-                    // History loading failed, continue without history
-                }
-            } else if (sessionId != null) {
-                // Set conversationId even without ChatMemoryService
+            // Set conversation ID
+            if (sessionId != null) {
                 agent.setConversationId(sessionId);
+            }
+
+            // Set Session Memory Service if available
+            // Note: Session Memory will be loaded in DynamicAgent on first request
+            if (sessionMemoryService != null && sessionId != null) {
+                agent.setSessionMemoryService(sessionMemoryService);
+                agent.setSessionId(sessionId);
+                log.debug("Session memory service configured for sessionId: {}", sessionId);
+            }
+
+            // Set Conversation History Storage for auto-saving history on task completion
+            if (conversationHistoryStorage != null) {
+                agent.setConversationHistoryStorage(conversationHistoryStorage);
+                log.debug("Conversation history storage configured");
+            }
+
+            // CRITICAL: Set conversation history from previous requests
+            // Priority: 1. Manually provided history  2. Auto-loaded from storage
+            if (history != null && !history.isEmpty()) {
+                // Manually provided history
+                agent.setAgentMessages(history);
+                log.info("Loaded {} messages from manually provided conversation history", history.size());
+            } else if (conversationHistoryStorage != null && sessionId != null) {
+                // Auto-load from storage
+                try {
+                    List<Message> savedHistory = conversationHistoryStorage.get(sessionId).block();
+                    if (savedHistory != null && !savedHistory.isEmpty()) {
+                        agent.setAgentMessages(savedHistory);
+                        log.info("Auto-loaded {} messages from ConversationHistoryStorage for sessionId: {}",
+                            savedHistory.size(), sessionId);
+                    }
+                } catch (Exception e) {
+                    log.debug("No saved conversation history for sessionId: {}", sessionId);
+                }
             }
 
             return agent;

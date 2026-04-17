@@ -23,6 +23,8 @@ import cn.lightr.ai.agent.recorder.entity.PlanExecutionRecord;
 import cn.lightr.ai.agent.recorder.entity.ThinkActRecord;
 import cn.lightr.ai.agent.recorder.service.PlanExecutionRecorder;
 import cn.lightr.ai.agent.service.*;
+import cn.lightr.ai.agent.session.service.SessionMemoryService;
+import cn.lightr.ai.agent.session.storage.ConversationHistoryStorage;
 import cn.lightr.ai.agent.tool.*;
 import cn.lightr.ai.core.client.ChatRequest;
 import cn.lightr.ai.core.client.LightAIClient;
@@ -33,6 +35,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.tool.ToolCallback;
 
 import java.util.*;
@@ -64,6 +67,21 @@ public class DynamicAgent extends ReActAgent {
      * Execution recorder for tracking agent execution process
      */
     protected PlanExecutionRecorder recorder;
+
+    /**
+     * Session Memory Service (可选)
+     */
+    protected SessionMemoryService sessionMemoryService;
+
+    /**
+     * Conversation History Storage (用于自动保存对话历史)
+     */
+    protected ConversationHistoryStorage conversationHistoryStorage;
+
+    /**
+     * Session ID (用于 Session Memory 和 History Storage)
+     */
+    protected String sessionId;
 
     /**
      * Current agent execution record
@@ -141,6 +159,144 @@ public class DynamicAgent extends ReActAgent {
         roundCounter = 0;
         state = AgentState.IDLE;
         log.info("Agent {} reset - all history cleared", name);
+
+        // Clear session memory if configured
+        if (sessionMemoryService != null && sessionId != null) {
+            sessionMemoryService.clear(sessionId).subscribe(
+                v -> log.debug("Session memory cleared for sessionId: {}", sessionId),
+                e -> log.warn("Failed to clear session memory: {}", e.getMessage())
+            );
+        }
+    }
+
+    /**
+     * Set Session Memory Service
+     *
+     * @param sessionMemoryService SessionMemoryService instance
+     */
+    public void setSessionMemoryService(SessionMemoryService sessionMemoryService) {
+        this.sessionMemoryService = sessionMemoryService;
+    }
+
+    /**
+     * Set Session ID
+     *
+     * @param sessionId Session ID
+     */
+    public void setSessionId(String sessionId) {
+        this.sessionId = sessionId;
+    }
+
+    /**
+     * Set Conversation History Storage
+     *
+     * @param conversationHistoryStorage ConversationHistoryStorage instance
+     */
+    public void setConversationHistoryStorage(ConversationHistoryStorage conversationHistoryStorage) {
+        this.conversationHistoryStorage = conversationHistoryStorage;
+    }
+
+    /**
+     * 使用会话内存注入压缩代理内存
+     * 当上下文接近窗口限制时，将 Session Memory 摘要注入到第一条 user 消息开头
+     *
+     * @param messages Current message history
+     * @param currentTokenCount Current token count
+     * @return Compressed message list with Session Memory summary injected
+     */
+    protected List<Message> compressWithSessionMemory(List<Message> messages, int currentTokenCount) {
+        // If no Session Memory service configured, use standard compression
+        if (sessionMemoryService == null || sessionId == null) {
+            return conversationMemoryLimitService.checkAndCompressIfNeeded(messages);
+        }
+
+        // 从会话内存中获取压缩摘要
+        int targetTokens = sessionMemoryService.getProperties() != null
+            ? sessionMemoryService.getProperties().getInjectionTargetTokens()
+            : 15000;
+
+        String sessionMemorySummary = sessionMemoryService.getCompressedSummary(sessionId, targetTokens)
+            .blockOptional()
+            .orElse("");
+
+        if (sessionMemorySummary.isEmpty()) {
+            log.debug("No session memory summary available, using standard compression");
+            return conversationMemoryLimitService.checkAndCompressIfNeeded(messages);
+        }
+
+        log.info("Compressing with Session Memory: {} chars", sessionMemorySummary.length());
+
+        // Build compressed message list
+        List<Message> compressed = new ArrayList<>();
+
+        // Keep system message (first message is always system)
+        if (!messages.isEmpty() && messages.get(0) instanceof org.springframework.ai.chat.messages.SystemMessage) {
+            compressed.add(messages.get(0));
+        }
+
+        // Find the first user message and prepend Session Memory to its content
+        // This follows Claude Code's pattern: session-memory-summary goes in the first user message
+        String wrappedSummary = "<session-memory-summary>\n" + sessionMemorySummary + "\n</session-memory-summary>\n\n";
+
+        boolean injected = false;
+        int startIndex = 1; // Skip system message
+
+        // Find first user message and prepend summary
+        for (int i = startIndex; i < messages.size(); i++) {
+            Message msg = messages.get(i);
+            if (msg instanceof org.springframework.ai.chat.messages.UserMessage) {
+                if (!injected) {
+                    // First user message - prepend session memory summary
+                    String originalContent = msg.getText();
+                    String combinedContent = wrappedSummary + originalContent;
+                    compressed.add(new UserMessage(combinedContent));
+                    injected = true;
+                    log.info("Injected Session Memory to first user message");
+                } else {
+                    // Later user messages - keep as-is
+                    compressed.add(msg);
+                }
+            } else {
+                // Non-user messages (assistant, etc.) - keep as-is
+                compressed.add(msg);
+            }
+        }
+
+        // If no user message found, add summary as new user message
+        if (!injected && !sessionMemorySummary.isEmpty()) {
+            compressed.add(new UserMessage(wrappedSummary + "Please continue with the task."));
+        }
+
+        // Keep recent messages if still too long (30% of original)
+        // This is a secondary compression after injecting session memory
+        int compressedTokens = conversationMemoryLimitService.calculateTotalTokens(compressed);
+        int maxTokens = sessionMemoryService.getProperties() != null
+            ? sessionMemoryService.getProperties().getMaxTotalTokens()
+            : 12000;
+
+        if (compressedTokens > maxTokens) {
+            // Further compress by keeping only recent messages
+            int keepCount = (int)(compressed.size() * 0.3);
+            List<Message> furtherCompressed = new ArrayList<>();
+
+            // Always keep system message and first user message (with session memory)
+            if (compressed.size() >= 2) {
+                furtherCompressed.add(compressed.get(0)); // system
+                furtherCompressed.add(compressed.get(1)); // first user with session memory
+            }
+
+            // Add recent messages
+            int recentStart = Math.max(2, compressed.size() - keepCount);
+            for (int i = recentStart; i < compressed.size(); i++) {
+                furtherCompressed.add(compressed.get(i));
+            }
+
+            compressed = furtherCompressed;
+            log.info("Further compressed to {} messages ({} -> {})",
+                compressed.size(), messages.size(), compressed.size());
+        }
+
+        return compressed;
     }
 
     /**
@@ -207,6 +363,44 @@ public class DynamicAgent extends ReActAgent {
         }
     }
 
+    /**
+     * Handle completed execution - save Session Memory and Conversation History when task finishes
+     *
+     * @param finalState Final agent state
+     * @param results Accumulated results
+     */
+    @Override
+    protected void handleCompletedExecution(AgentState finalState, List<AgentExecResult> results) {
+        log.info("Agent {} handling completed execution with state: {}", name, finalState);
+
+        // Save conversation history for next request (CRITICAL for context continuity)
+        if (conversationHistoryStorage != null && sessionId != null && !agentMessages.isEmpty()) {
+            try {
+                conversationHistoryStorage.save(sessionId, agentMessages)
+                    .subscribe(
+                        v -> log.info("Conversation history saved for sessionId: {} ({} messages) on task completion",
+                            sessionId, agentMessages.size()),
+                        error -> log.warn("Failed to save conversation history: {}", error.getMessage())
+                    );
+            } catch (Exception e) {
+                log.warn("Error saving conversation history: {}", e.getMessage());
+            }
+        }
+
+        // Force save Session Memory when task completes
+        if (sessionMemoryService != null && sessionId != null && currentExecutionRecord != null) {
+            try {
+                sessionMemoryService.forceExtraction(sessionId, nextStepPrompt, currentExecutionRecord)
+                    .subscribe(
+                        record -> log.info("Session Memory saved for sessionId: {} on task completion", sessionId),
+                        error -> log.warn("Failed to save Session Memory on completion: {}", error.getMessage())
+                    );
+            } catch (Exception e) {
+                log.warn("Error saving Session Memory: {}", e.getMessage());
+            }
+        }
+    }
+
     @Override
     protected boolean think() {
         // Check for interruption
@@ -260,45 +454,83 @@ public class DynamicAgent extends ReActAgent {
 
                 // Build messages in correct order:
                 // 1. System message (first)
-                // 2. Tool results from previous iterations (if any)
-                // 3. Next step prompt (different after first step)
+                // 2. Conversation history from previous steps
+                // 3. Current step prompt (user request or continuation)
+
                 Message systemMessage = getThinkMessage();
 
-                List<Message> allMessages = new ArrayList<>();
-                allMessages.add(systemMessage);  // System prompt should be first
-
-                // Add conversation history from previous iterations
-                allMessages.addAll(agentMessages);
-
-                // Add next step prompt - use continuation prompt after first step
+                // Determine next step message based on step number
                 Message nextStepMessage;
-                if (currentStep == 1 && agentMessages.isEmpty()) {
-                    // First step with no history: use original task prompt
+                if (currentStep == 1) {
+                    // First step: use original task prompt
+                    // Session Memory is NOT loaded here - it's only injected during compression
+                    // when context window approaches the limit
                     nextStepMessage = getNextStepWithEnvMessage();
-                    // Save original task to agentMessages for future iterations
-                    agentMessages.add(nextStepMessage);
+
+                    // 初始化会话内存 (仅首次尝试，用于后续压缩)
+                    if (attempt == 1 && sessionMemoryService != null && sessionId != null) {
+                        sessionMemoryService.initialize(sessionId, nextStepPrompt)
+                            .subscribe(
+                                v -> log.debug("Session memory initialized for sessionId: {}", sessionId),
+                                e -> log.warn("Failed to initialize session memory: {}", e.getMessage())
+                            );
+                    }
                 } else {
-                    // After first step: use continuation prompt asking to check completion
-                    nextStepMessage = new org.springframework.ai.chat.messages.UserMessage(
-                        "请根据上面的工具执行结果，判断任务是否已完成。如果已完成，请直接回复总结（不需要调用工具）。如果还需要继续，请调用相应工具。");
+                    // After first step: no additional message needed
+                    // Tool results are already in agentMessages, AI will process them directly
+                    nextStepMessage = null;
                 }
-                allMessages.add(nextStepMessage);
 
-                // Debug: Log message count and types
-                log.info("Message history: {} messages ({} from history)",
-                    allMessages.size(), agentMessages.size());
+                // Build message list - simple structure without Session Memory injection
+                // Session Memory is only injected during compression (see compressWithSessionMemory)
+                // CRITICAL: agentMessages contains PREVIOUS history, nextStepMessage is CURRENT request
+                List<Message> allMessages = new ArrayList<>();
+                allMessages.add(systemMessage);  // System prompt first
+                allMessages.addAll(agentMessages);  // Previous history (includes tool results for subsequent steps)
+                if (nextStepMessage != null) {
+                    allMessages.add(nextStepMessage);   // Current request (only for first step)
+                }
 
-                // Memory compression
-                agentMessages = conversationMemoryLimitService.checkAndCompressIfNeeded(agentMessages);
+                // Debug: Log message count
+                log.info("Message history: {} messages ({} from history, attempt {})",
+                    allMessages.size(), agentMessages.size(), attempt);
+
+                // Calculate input tokens
+                int inputTokenCount = conversationMemoryLimitService.calculateTotalTokens(allMessages);
+
+                // Memory compression - ONLY triggered when context exceeds threshold
+                // Session Memory is injected at this point, prepended to the FIRST user message
+                int compressionThreshold = sessionMemoryService != null && sessionMemoryService.getProperties() != null
+                    ? sessionMemoryService.getProperties().getMinTokensBetweenExtraction()
+                    : 40000;
+
+                if (inputTokenCount > compressionThreshold && sessionMemoryService != null && sessionId != null) {
+                    log.info("Context {} tokens exceeds threshold {}, triggering compression",
+                        inputTokenCount, compressionThreshold);
+
+                    // Trigger async extraction
+                    if (currentExecutionRecord != null) {
+                        sessionMemoryService.triggerExtractionAsync(sessionId, nextStepPrompt, currentExecutionRecord);
+                    }
+
+                    // Compress with Session Memory injection
+                    List<Message> compressedHistory = compressWithSessionMemory(agentMessages, inputTokenCount);
+
+                    // Rebuild messages after compression
+                    allMessages.clear();
+                    allMessages.add(systemMessage);
+                    allMessages.addAll(compressedHistory);
+                    allMessages.add(nextStepMessage);
+
+                    log.info("After compression: {} messages, {} tokens",
+                        allMessages.size(), conversationMemoryLimitService.calculateTotalTokens(allMessages));
+                }
 
                 // Build request messages
                 List<ReqMessage> reqMessages = convertToReqMessages(allMessages);
 
                 // Get tool callbacks for tool definitions
                 List<ToolCallback> callbacks = getToolCallList();
-
-                // Calculate input tokens (approximate)
-                int inputTokenCount = conversationMemoryLimitService.calculateTotalTokens(allMessages);
 
                 // Build ChatRequest with internalToolExecutionEnabled(false)
                 // This prevents Spring AI from auto-executing tools, letting Agent control the flow
@@ -330,6 +562,46 @@ public class DynamicAgent extends ReActAgent {
                     inputTokenCount
                 );
 
+                // CRITICAL: Build proper conversation chain
+                // Add [nextStepMessage (if exists), assistant response] to history after interaction completes
+                // This ensures history reflects actual conversation: [user request, assistant, user tool_result, assistant, ...]
+
+                // 1. First, add the user request (nextStepMessage) to history if it exists
+                // Only add on first attempt to avoid duplicates on retries
+                if (attempt == 1 && nextStepMessage != null) {
+                    agentMessages.add(nextStepMessage);
+                    log.debug("Added user request to history for step {}", currentStep);
+                }
+
+                // 2. Then, add the assistant response to history
+                String responseText = agentStreamingResult.getResponseText();
+
+                // If response text is empty but tool calls exist, provide context about what was called
+                String assistantContent;
+                if ((responseText == null || responseText.isEmpty()) && agentStreamingResult.hasToolCalls()) {
+                    StringBuilder toolSummary = new StringBuilder("[调用工具: ");
+                    List<String> toolNames = agentStreamingResult.getToolCalls().stream()
+                        .map(AssistantMessage.ToolCall::name)
+                        .toList();
+                    toolSummary.append(String.join(", ", toolNames));
+                    toolSummary.append("]");
+                    assistantContent = toolSummary.toString();
+                    log.debug("Assistant called tools without text preamble, using tool summary as content");
+                } else {
+                    assistantContent = responseText != null ? responseText : "";
+                }
+
+                AssistantMessage assistantMessage = new AssistantMessage(assistantContent);
+
+                if (agentStreamingResult.hasToolCalls()) {
+                    log.debug("Added assistant message with {} tool calls to history",
+                        agentStreamingResult.getToolCallCount());
+                } else {
+                    log.debug("Added assistant message with text response to history");
+                }
+                agentMessages.add(assistantMessage);
+                log.info("Conversation history updated: {} messages total", agentMessages.size());
+
                 // Check if LLM requested tool calls
                 if (agentStreamingResult.hasToolCalls()) {
                     log.info("Agent {} requested {} tools: {}",
@@ -344,7 +616,7 @@ public class DynamicAgent extends ReActAgent {
                         recorder.recordThinkingCompletion(
                             currentPlanId,
                             currentThinkActRecord.getThinkActId(),
-                            agentStreamingResult.getResponseText(),
+                            responseText,
                             true,
                             inputTokenCount,
                             agentStreamingResult.getOutputTokenCount(),
@@ -358,7 +630,6 @@ public class DynamicAgent extends ReActAgent {
 
                 // No tool calls - LLM responded with text only
                 // 直接结束执行，不需要AI调用terminate工具
-                String responseText = agentStreamingResult.getResponseText();
                 if (responseText != null && !responseText.isEmpty()) {
                     log.info("LLM responded with text (no tool requests). Agent execution will end.");
                     // 将文本响应作为最终结果保存
@@ -566,32 +837,15 @@ public class DynamicAgent extends ReActAgent {
      * @param results Execution results
      */
     private void addToolResultsToMessages(List<AssistantMessage.ToolCall> toolCalls, List<ToolExecuteResult> results) {
-        // Build tool result message with context of what tools were called
+        // Build tool result message
         StringBuilder toolResultSummary = new StringBuilder();
-
-        // Include tool call information for context
-        toolResultSummary.append("Assistant called the following tools:\n");
-        for (AssistantMessage.ToolCall tc : toolCalls) {
-            toolResultSummary.append("- ").append(tc.name()).append("\n");
-            // Include key arguments (truncated for readability)
-            String args = tc.arguments();
-            if (args != null && args.length() > 100) {
-                args = args.substring(0, 100) + "...";
-            }
-            toolResultSummary.append("  Arguments: ").append(args).append("\n");
-        }
-        toolResultSummary.append("\nTool execution results:\n");
-
-        // Check if any tool execution was successful (indicates task may be complete)
-        boolean hasSuccessfulExecution = false;
-        String successfulToolName = null;
+        toolResultSummary.append("Tool execution results:\n");
 
         for (int i = 0; i < toolCalls.size(); i++) {
             AssistantMessage.ToolCall tc = toolCalls.get(i);
             ToolExecuteResult result = results.get(i);
 
-            toolResultSummary.append("- Tool: ").append(tc.name()).append("\n");
-            toolResultSummary.append("  Result: ").append(result.getOutput()).append("\n");
+            toolResultSummary.append("- ").append(tc.name()).append(": ").append(result.getOutput()).append("\n");
 
             // Record tool result
             recordToolResult(tc.id(), result.getOutput());
@@ -601,20 +855,6 @@ public class DynamicAgent extends ReActAgent {
             if (recentToolResults.size() > REPEATED_RESULT_THRESHOLD) {
                 recentToolResults.remove(0);
             }
-
-            // Check for successful execution
-            if (result.isSuccess() && !isAuxiliaryTool(tc.name())) {
-                hasSuccessfulExecution = true;
-                successfulToolName = tc.name();
-            }
-        }
-
-        // Add completion hint when tool execution was successful
-        if (hasSuccessfulExecution) {
-            toolResultSummary.append("\n✅ TASK COMPLETION CHECK:\n");
-            toolResultSummary.append("The tool '").append(successfulToolName).append("' executed successfully.\n");
-            toolResultSummary.append("If the task goal has been achieved, please respond with a summary (no tool calls needed).\n");
-            toolResultSummary.append("DO NOT repeat the same action again.\n");
         }
 
         // Add tool results as a simple user message
@@ -653,8 +893,7 @@ public class DynamicAgent extends ReActAgent {
             }
             results.add(result);
 
-            toolResultSummary.append("- Tool: ").append(toolCall.name()).append("\n");
-            toolResultSummary.append("  Result: ").append(result.getOutput()).append("\n");
+            toolResultSummary.append("- ").append(toolCall.name()).append(": ").append(result.getOutput()).append("\n");
 
             // Record tool result
             recordToolResult(toolCall.id(), result.getOutput());
@@ -864,12 +1103,11 @@ public class DynamicAgent extends ReActAgent {
      */
     private boolean isAuxiliaryTool(String toolName) {
         return toolName.equals("think") ||
-               toolName.equals("terminate") ||
                toolName.equals("system-system_error_report") ||
                toolName.startsWith("system_");
     }
 
-    
+
     /**
      * Check if exception is retryable
      */
@@ -958,30 +1196,16 @@ public class DynamicAgent extends ReActAgent {
 
             %s
 
-            CRITICAL INSTRUCTIONS:
-            1. You MUST use the available tools to accomplish tasks
+            INSTRUCTIONS:
+            1. Use the available tools to accomplish tasks
             2. When asked to execute commands, use the 'bash-execute' tool
             3. After receiving tool results, analyze them carefully
-            4. **IMPORTANT: When a task is COMPLETE, you MUST immediately call the 'terminate' tool with a summary**
-            5. DO NOT repeat the same action - if a file write succeeded, the task is done
-            6. DO NOT call the same tool multiple times with identical parameters
+            4. DO NOT repeat the same action - if a file write succeeded, the task is done
+            5. DO NOT call the same tool multiple times with identical parameters
+            6. When the task is complete, respond with a summary in Chinese (中文)
 
             🌐 LANGUAGE REQUIREMENT:
-            - You MUST respond in Chinese (中文) for all outputs and summaries
-            - The terminate message should be a Chinese summary of what was accomplished
-            - Example: {"message": "文件已成功创建。任务完成。"}
-
-            ⚠️ TASK COMPLETION RULE:
-            - After successfully completing any action (writing file, executing command, etc.),
-              you MUST call the 'terminate' tool to signal completion with a Chinese summary
-            - Example workflow:
-              1. Execute tool → 2. Receive result → 3. Call terminate with Chinese summary → 4. STOP
-
-            Example for "列出当前目录":
-            1. Call: bash_execute or list_directory tool
-            2. Receive: directory listing results
-            3. Call: terminate with {"message": "已列出当前目录内容，包含文件：xxx, xxx。任务完成。"}
-            4. STOP - 任务完成
+            - Respond in Chinese (中文) for all outputs and summaries
 
             </system-reminder>
             """.formatted(osName, osVersion, osArch, currentDateTime, toolsDesc.toString());

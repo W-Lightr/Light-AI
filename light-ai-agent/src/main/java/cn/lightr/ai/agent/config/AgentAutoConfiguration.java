@@ -20,13 +20,14 @@ import cn.lightr.ai.agent.core.ToolCallbackProvider;
 import cn.lightr.ai.agent.recorder.service.InMemoryPlanExecutionRecorder;
 import cn.lightr.ai.agent.recorder.service.PlanExecutionRecorder;
 import cn.lightr.ai.agent.service.*;
+import cn.lightr.ai.agent.session.service.SessionMemoryService;
+import cn.lightr.ai.agent.session.storage.ConversationHistoryStorage;
 import cn.lightr.ai.agent.tool.*;
 import cn.lightr.ai.agent.tool.builtins.BashExecuteTool;
 import cn.lightr.ai.agent.tool.builtins.ReadFileTool;
 import cn.lightr.ai.agent.tool.builtins.WriteFileTool;
 import cn.lightr.ai.agent.tool.builtins.ListDirectoryTool;
 import cn.lightr.ai.core.client.LightAIClient;
-import cn.lightr.ai.memory.service.ChatMemoryService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -108,12 +109,12 @@ public class AgentAutoConfiguration {
         com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
         // Core tools
-        tools.add(new TerminateTool(null, "message", mapper));
-        tools.add(new ThinkTool(mapper));
-        tools.add(new SystemErrorReportTool(null, mapper));
+        // tools.add(new TerminateTool(null, "message", mapper));
+        // tools.add(new ThinkTool(mapper));
+        // tools.add(new SystemErrorReportTool(null, mapper));
 
         // Bash tool (cross-platform)
-        tools.add(new BashExecuteTool());
+        // tools.add(new BashExecuteTool());
 
         // File system tools (JManus-aligned)
         tools.add(new ReadFileTool());
@@ -134,11 +135,17 @@ public class AgentAutoConfiguration {
             ToolCallbackProvider toolCallbackProvider,
             PlanExecutionRecorder planExecutionRecorder,
             AgentProperties properties,
-            ObjectProvider<ChatMemoryService> chatMemoryServiceProvider) {
+            ObjectProvider<SessionMemoryService> sessionMemoryServiceProvider,
+            ObjectProvider<ConversationHistoryStorage> conversationHistoryStorageProvider) {
 
-        ChatMemoryService chatMemoryService = chatMemoryServiceProvider.getIfAvailable();
-        if (chatMemoryService != null) {
-            log.info("AgentBuilderFactory created with ChatMemoryService integration");
+        SessionMemoryService sessionMemoryService = sessionMemoryServiceProvider.getIfAvailable();
+        if (sessionMemoryService != null) {
+            log.info("AgentBuilderFactory created with SessionMemoryService integration");
+        }
+
+        ConversationHistoryStorage conversationHistoryStorage = conversationHistoryStorageProvider.getIfAvailable();
+        if (conversationHistoryStorage != null) {
+            log.info("AgentBuilderFactory created with ConversationHistoryStorage integration");
         }
 
         return new AgentBuilderFactory(
@@ -150,7 +157,8 @@ public class AgentAutoConfiguration {
             toolCallbackProvider,
             planExecutionRecorder,
             properties,
-            chatMemoryService
+            sessionMemoryService,
+            conversationHistoryStorage
         );
     }
 }

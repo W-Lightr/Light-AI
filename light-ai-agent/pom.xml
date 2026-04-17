@@ -26,13 +26,6 @@
             <version>${project.version}</version>
         </dependency>
 
-        <!-- Light AI Chat Memory -->
-        <dependency>
-            <groupId>cn.lightr.ai</groupId>
-            <artifactId>light-ai-chat-memory</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-
         <!-- Light AI MCP Client (optional for MCP tool integration) -->
         <dependency>
             <groupId>cn.lightr.ai</groupId>

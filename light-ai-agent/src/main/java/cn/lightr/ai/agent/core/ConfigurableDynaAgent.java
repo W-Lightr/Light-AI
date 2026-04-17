@@ -17,7 +17,6 @@ package cn.lightr.ai.agent.core;
 
 import cn.lightr.ai.agent.config.AgentProperties;
 import cn.lightr.ai.agent.service.*;
-import cn.lightr.ai.agent.tool.TerminateTool;
 import cn.lightr.ai.agent.tool.ToolCallBackContext;
 import cn.lightr.ai.agent.tool.ToolCallBiFunctionDef;
 import cn.lightr.ai.core.client.LightAIClient;
@@ -135,27 +134,8 @@ public class ConfigurableDynaAgent extends DynamicAgent {
             provider.registerTool(tool);
         }
 
-        // Auto-add TerminateTool if not present
-        if (!hasTerminableTool()) {
-            TerminateTool terminateTool = new TerminateTool(getCurrentPlanId(), "message", new com.fasterxml.jackson.databind.ObjectMapper());
-            provider.registerTool(terminateTool);
-            log.debug("Auto-added TerminateTool to agent {}", getName());
-        }
-
         setToolCallbackProvider(provider);
         log.info("Agent {} initialized with {} tools", getName(), provider.getToolCount());
-    }
-
-    /**
-     * Check if there's already a terminable tool
-     */
-    protected boolean hasTerminableTool() {
-        for (ToolCallBiFunctionDef<?> tool : configuredTools) {
-            if (tool instanceof cn.lightr.ai.agent.tool.TerminableTool) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @Override

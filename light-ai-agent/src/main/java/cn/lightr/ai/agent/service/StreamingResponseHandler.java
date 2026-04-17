@@ -71,7 +71,7 @@ public class StreamingResponseHandler {
                         contentBuilder.append(content);
                     }
 
-                    // Extract reasoning content (for thinking models)
+                    // Extract reasoning/thinking content (for thinking models like DeepSeek R1)
                     String reasoning = chunk.getReasoning();
                     if (reasoning != null && !reasoning.isEmpty()) {
                         reasoningBuilder.append(reasoning);
@@ -93,21 +93,21 @@ public class StreamingResponseHandler {
 
                 if (isDebugMode) {
                     if (contentBuilder.length() > 0) {
-                        log.debug("Agent {} thinking: {}", agentName, contentBuilder);
+                        log.debug("Agent {} content: {}", agentName, contentBuilder);
                     }
                     if (reasoningBuilder.length() > 0) {
                         log.debug("Agent {} reasoning: {}", agentName, reasoningBuilder);
                     }
                 }
 
-                return new AgentStreamingResult(toolCalls, contentBuilder.toString(), inputTokenCount, outputTokenCount);
+                return new AgentStreamingResult(toolCalls, contentBuilder.toString(), reasoningBuilder.toString(), inputTokenCount, outputTokenCount);
             }
 
         } catch (Exception e) {
             log.error("Error processing streaming response for agent {}", agentName, e);
         }
 
-        return new AgentStreamingResult(new ArrayList<>(), contentBuilder.toString(), inputTokenCount, outputTokenCount);
+        return new AgentStreamingResult(new ArrayList<>(), contentBuilder.toString(), reasoningBuilder.toString(), inputTokenCount, outputTokenCount);
     }
 
     /**
