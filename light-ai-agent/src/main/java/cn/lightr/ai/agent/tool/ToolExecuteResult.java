@@ -98,6 +98,22 @@ public class ToolExecuteResult implements Serializable {
     }
 
     /**
+     * Check if execution was successful (not interrupted and output doesn't contain error)
+     *
+     * @return true if successful
+     */
+    public boolean isSuccess() {
+        if (interrupted) {
+            return false;
+        }
+        // Check if output indicates an error
+        if (output != null && output.contains("{\"error\":")) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
      * Escape JSON string
      */
     private static String escapeJson(String str) {

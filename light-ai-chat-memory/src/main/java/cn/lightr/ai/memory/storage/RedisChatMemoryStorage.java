@@ -184,13 +184,6 @@ public class RedisChatMemoryStorage implements ChatMemoryStorage {
         public MessageDTO() {
         }
 
-        public MessageDTO(Long id, String type, String content, String thinking) {
-            this.id = id;
-            this.type = type;
-            this.content = content;
-            this.thinking = thinking;
-        }
-
         public Long getId() {
             return id;
         }
@@ -224,7 +217,12 @@ public class RedisChatMemoryStorage implements ChatMemoryStorage {
         }
 
         public static MessageDTO fromRecord(ChatMessageRecord record) {
-            return new MessageDTO(record.getId(), record.getType(), record.getContent(), record.getThinking());
+            MessageDTO dto = new MessageDTO();
+            dto.id = record.getId();
+            dto.type = record.getType();
+            dto.content = record.getContent();
+            dto.thinking = record.getThinking();
+            return dto;
         }
 
         public ChatMessageRecord toRecord() {

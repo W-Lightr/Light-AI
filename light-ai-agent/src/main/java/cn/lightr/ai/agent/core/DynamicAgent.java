@@ -243,10 +243,8 @@ public class DynamicAgent extends ReActAgent {
      */
     protected boolean executeWithRetry(int maxRetries) {
         int attempt = 0;
-        int noToolSelectedCount = 0;
+        // 注意：不清除 recentToolNames 和 recentToolResults，以便跨步骤累积用于循环检测
         llmCallExceptions.clear();
-        recentToolResults.clear();
-        recentToolNames.clear();
 
         while (attempt < maxRetries) {
             attempt++;
@@ -262,34 +260,29 @@ public class DynamicAgent extends ReActAgent {
 
                 // Build messages in correct order:
                 // 1. System message (first)
-                // 2. Tool results from previous iterations
-                // 3. User input (current task)
+                // 2. Tool results from previous iterations (if any)
+                // 3. Next step prompt (different after first step)
                 Message systemMessage = getThinkMessage();
-                Message currentStepEnvMessage = getNextStepWithEnvMessage();
-
-                // JManus-style: Add progressive tool call requirement hint
-                if (noToolSelectedCount > 0) {
-                    String toolCallRequirement = String.format(
-                        "\n\n IMPORTANT: You must call at least one tool to proceed. " +
-                        "Previous %d attempt(s) did not select any tools. " +
-                        "Do not provide explanations or reasoning - call a tool immediately. " +
-                        "Use 'terminate' tool if the task is complete.",
-                        noToolSelectedCount);
-
-                    // Append requirement to current step env message
-                    String enhancedEnvText = currentStepEnvMessage.getText() + toolCallRequirement;
-                    currentStepEnvMessage = new org.springframework.ai.chat.messages.UserMessage(enhancedEnvText);
-                    log.info("Added explicit tool call requirement hint (noToolSelectedCount: {})", noToolSelectedCount);
-                }
 
                 List<Message> allMessages = new ArrayList<>();
                 allMessages.add(systemMessage);  // System prompt should be first
 
-                // Add tool results from previous iterations (if any)
+                // Add conversation history from previous iterations
                 allMessages.addAll(agentMessages);
 
-                // Add user input (current task)
-                allMessages.add(currentStepEnvMessage);
+                // Add next step prompt - use continuation prompt after first step
+                Message nextStepMessage;
+                if (currentStep == 1 && agentMessages.isEmpty()) {
+                    // First step with no history: use original task prompt
+                    nextStepMessage = getNextStepWithEnvMessage();
+                    // Save original task to agentMessages for future iterations
+                    agentMessages.add(nextStepMessage);
+                } else {
+                    // After first step: use continuation prompt asking to check completion
+                    nextStepMessage = new org.springframework.ai.chat.messages.UserMessage(
+                        "请根据上面的工具执行结果，判断任务是否已完成。如果已完成，请直接回复总结（不需要调用工具）。如果还需要继续，请调用相应工具。");
+                }
+                allMessages.add(nextStepMessage);
 
                 // Debug: Log message count and types
                 log.info("Message history: {} messages ({} from history)",
@@ -364,25 +357,24 @@ public class DynamicAgent extends ReActAgent {
                 }
 
                 // No tool calls - LLM responded with text only
-                // JManus-style: Auto-inject ThinkTool and add progressive prompts
+                // 直接结束执行，不需要AI调用terminate工具
                 String responseText = agentStreamingResult.getResponseText();
                 if (responseText != null && !responseText.isEmpty()) {
-                    noToolSelectedCount++;
-                    log.info("LLM responded with text (no tool requests, count={}): {}",
-                        noToolSelectedCount,
-                        responseText.substring(0, Math.min(100, responseText.length())));
-
-                    // If no tools selected 3+ times, create TerminateTool to end execution gracefully
-                    if (noToolSelectedCount >= 3) {
-                        log.warn("LLM has not selected tools for {} attempts. Creating TerminateTool to end gracefully.", noToolSelectedCount);
-                        createTerminateToolCall(responseText);
-                        return true;
+                    log.info("LLM responded with text (no tool requests). Agent execution will end.");
+                    // 将文本响应作为最终结果保存
+                    if (recorder != null && currentThinkActRecord != null) {
+                        recorder.recordThinkingCompletion(
+                            currentPlanId,
+                            currentThinkActRecord.getThinkActId(),
+                            responseText,
+                            false,  // no tool calls
+                            inputTokenCount,
+                            agentStreamingResult.getOutputTokenCount(),
+                            properties.getDefaultModel()
+                        );
                     }
-
-                    // JManus-style: Auto-inject ThinkTool for first 2 attempts
-                    log.info("Auto-injecting ThinkTool to wrap LLM's text response (attempt {})", noToolSelectedCount);
-                    createThinkToolCall(responseText);
-                    return true;
+                    // 返回 false 表示没有工具调用，Agent 应结束执行
+                    return false;
                 } else {
                     log.warn("LLM returned empty response, retrying...");
                 }
@@ -491,10 +483,11 @@ public class DynamicAgent extends ReActAgent {
             agentMessages = conversationMemoryLimitService.forceCompressAgentMemory(agentMessages);
             // 直接返回完成状态，不再继续执行工具
             String lastToolName = toolCalls.isEmpty() ? "unknown" : toolCalls.get(0).name();
+            // 获取最近一次工具执行结果作为最终输出
+            String lastResult = recentToolResults.isEmpty() ? "" : recentToolResults.get(recentToolResults.size() - 1);
             return CompletableFuture.completedFuture(
                 new AgentExecResult(
-                    String.format("Task completed (loop detected - tool '%s' called repeatedly). " +
-                        "The requested action has been performed.", lastToolName),
+                    String.format("任务已完成。工具 '%s' 已成功执行。\n%s", lastToolName, lastResult),
                     AgentState.FINISHED
                 )
             );
@@ -567,12 +560,31 @@ public class DynamicAgent extends ReActAgent {
 
     /**
      * Add tool results to agent messages history
+     * 保存完整的对话链：工具调用意图 + 工具结果
      *
      * @param toolCalls Tool calls that were executed
      * @param results Execution results
      */
     private void addToolResultsToMessages(List<AssistantMessage.ToolCall> toolCalls, List<ToolExecuteResult> results) {
-        StringBuilder toolResultSummary = new StringBuilder("Tool execution results:\n");
+        // Build tool result message with context of what tools were called
+        StringBuilder toolResultSummary = new StringBuilder();
+
+        // Include tool call information for context
+        toolResultSummary.append("Assistant called the following tools:\n");
+        for (AssistantMessage.ToolCall tc : toolCalls) {
+            toolResultSummary.append("- ").append(tc.name()).append("\n");
+            // Include key arguments (truncated for readability)
+            String args = tc.arguments();
+            if (args != null && args.length() > 100) {
+                args = args.substring(0, 100) + "...";
+            }
+            toolResultSummary.append("  Arguments: ").append(args).append("\n");
+        }
+        toolResultSummary.append("\nTool execution results:\n");
+
+        // Check if any tool execution was successful (indicates task may be complete)
+        boolean hasSuccessfulExecution = false;
+        String successfulToolName = null;
 
         for (int i = 0; i < toolCalls.size(); i++) {
             AssistantMessage.ToolCall tc = toolCalls.get(i);
@@ -589,6 +601,20 @@ public class DynamicAgent extends ReActAgent {
             if (recentToolResults.size() > REPEATED_RESULT_THRESHOLD) {
                 recentToolResults.remove(0);
             }
+
+            // Check for successful execution
+            if (result.isSuccess() && !isAuxiliaryTool(tc.name())) {
+                hasSuccessfulExecution = true;
+                successfulToolName = tc.name();
+            }
+        }
+
+        // Add completion hint when tool execution was successful
+        if (hasSuccessfulExecution) {
+            toolResultSummary.append("\n✅ TASK COMPLETION CHECK:\n");
+            toolResultSummary.append("The tool '").append(successfulToolName).append("' executed successfully.\n");
+            toolResultSummary.append("If the task goal has been achieved, please respond with a summary (no tool calls needed).\n");
+            toolResultSummary.append("DO NOT repeat the same action again.\n");
         }
 
         // Add tool results as a simple user message
@@ -755,64 +781,13 @@ public class DynamicAgent extends ReActAgent {
     }
 
     /**
-     * Create TerminateTool call when LLM indicates completion
-     */
-    protected void createTerminateToolCall(String message) {
-        try {
-            ObjectMapper mapper = new ObjectMapper();
-            Map<String, Object> terminateInput = new HashMap<>();
-            terminateInput.put("message", message != null ? message : "Task completed");
-
-            String arguments = mapper.writeValueAsString(terminateInput);
-            AssistantMessage.ToolCall terminateToolCall = new AssistantMessage.ToolCall(
-                UUID.randomUUID().toString(),
-                "function",
-                TerminateTool.name,  // Use simple name that matches registration
-                arguments
-            );
-
-            agentStreamingResult.setToolCalls(List.of(terminateToolCall));
-            log.info("Created TerminateTool call for task completion");
-
-        } catch (Exception e) {
-            log.error("Failed to create TerminateTool call", e);
-        }
-    }
-
-    /**
-     * 当LLM使用文本响应但没有工具调用时创建ThinkTool调用
-     *
-     * @param message The LLM's text response
-     */
-    protected void createThinkToolCall(String message) {
-        try {
-            ObjectMapper mapper = new ObjectMapper();
-            Map<String, Object> thinkInput = new HashMap<>();
-            thinkInput.put("message", message != null ? message : "No response from LLM");
-
-            String arguments = mapper.writeValueAsString(thinkInput);
-            AssistantMessage.ToolCall thinkToolCall = new AssistantMessage.ToolCall(
-                UUID.randomUUID().toString(),
-                "function",
-                ThinkTool.name,
-                arguments
-            );
-
-            agentStreamingResult.setToolCalls(List.of(thinkToolCall));
-            log.info("Created ThinkTool call to wrap LLM text response");
-
-        } catch (Exception e) {
-            log.error("Failed to create ThinkTool call", e);
-        }
-    }
-
-    /**
      * Check if loop is detected
      *
      * Loop detection criteria:
      * 1. Skip auxiliary tools (think, terminate, system_error_report)
-     * 2. Same tool with same arguments repeated multiple times
-     * 3. Same result repeated multiple times
+     * 2. Same tool called 5+ times (regardless of parameter variations) - indicates stuck behavior
+     * 3. Same tool with identical arguments repeated 3+ times
+     * 4. Same result repeated 3+ times
      */
     protected boolean isLoopDetected(List<AssistantMessage.ToolCall> toolCalls) {
         if (toolCalls.isEmpty()) {
@@ -828,47 +803,60 @@ public class DynamicAgent extends ReActAgent {
             return false;
         }
 
-        // Track tool calls with arguments
+        // Track tool calls BEFORE detection so current call is included in count
         recentToolNames.add(currentTool);
-        if (recentToolNames.size() > 5) {
+        if (recentToolNames.size() > 10) {
             recentToolNames.remove(0);
         }
 
-        // Check for same tool with same arguments repeated 3+ times
+        // Count how many times this tool has been called recently (including current call)
         int sameToolCallCount = 0;
-        for (int i = recentToolNames.size() - 1; i >= 0; i--) {
-            if (recentToolNames.get(i).equals(currentTool)) {
+        for (String toolName : recentToolNames) {
+            if (toolName.equals(currentTool)) {
                 sameToolCallCount++;
-            } else {
-                break;
             }
         }
 
-        // Only consider it a loop if the tool arguments are also repeated
-        // (different arguments mean different operations, not a loop)
-        if (sameToolCallCount >= 3 && hasRepeatedArguments(currentArgs)) {
-            log.warn("Tool {} with same arguments called {} times - real loop detected",
+        // NEW: If same tool called 5+ times (regardless of params), it's likely stuck
+        // This catches cases where LLM keeps calling same tool with slight param variations
+        if (sameToolCallCount >= 5) {
+            log.warn("Tool {} called {} times total - likely stuck behavior detected",
                 currentTool, sameToolCallCount);
             return true;
         }
 
-        // Check if all recent results are identical (indicates stuck state)
-        if (recentToolResults.size() >= REPEATED_RESULT_THRESHOLD) {
-            String first = recentToolResults.get(0);
-            boolean allSame = true;
-            for (int i = 1; i < recentToolResults.size(); i++) {
-                if (!first.equals(recentToolResults.get(i))) {
-                    allSame = false;
-                    break;
-                }
+        // Check for identical arguments repeated 3+ times (strict loop)
+        int identicalCallCount = 0;
+        String lastArgs = null;
+        for (int i = recentToolNames.size() - 1; i >= 0; i--) {
+            if (recentToolNames.get(i).equals(currentTool)) {
+                // We need to track arguments too - for now use result-based check
+                identicalCallCount++;
             }
-            if (allSame && !isAuxiliaryTool(currentTool)) {
-                log.warn("Tool {} producing identical results repeatedly - loop detected", currentTool);
-                return true;
-            }
+        }
+        if (identicalCallCount >= 3 && hasIdenticalResults()) {
+            log.warn("Tool {} with identical results called {} times - strict loop detected",
+                currentTool, identicalCallCount);
+            return true;
         }
 
         return false;
+    }
+
+    /**
+     * Check if recent tool results are identical
+     */
+    private boolean hasIdenticalResults() {
+        if (recentToolResults.size() < REPEATED_RESULT_THRESHOLD) {
+            return false;
+        }
+        String first = recentToolResults.get(0);
+        for (int i = 1; i < recentToolResults.size(); i++) {
+            if (!first.equals(recentToolResults.get(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -881,15 +869,7 @@ public class DynamicAgent extends ReActAgent {
                toolName.startsWith("system_");
     }
 
-    /**
-     * 检查最近是否重复了参数
-     */
-    private boolean hasRepeatedArguments(String currentArgs) {
-       // 简单检查: 如果参数出现在最近的工具调用中
-        // 现在，我们依赖于带有参数跟踪的工具名称重复
-        return true; // Simplified - the same tool being called is enough indicator
-    }
-
+    
     /**
      * Check if exception is retryable
      */

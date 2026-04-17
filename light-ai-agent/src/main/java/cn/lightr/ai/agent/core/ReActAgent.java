@@ -70,9 +70,10 @@ public abstract class ReActAgent extends BaseAgent {
             boolean shouldAct = think();
 
             if (!shouldAct) {
-                // Thinking complete, no action needed
+                // LLM 没有工具调用，表示任务完成或无法继续
+                // 直接结束 Agent 执行
                 return CompletableFuture.completedFuture(
-                    new AgentExecResult("Thinking complete - no action needed", AgentState.RUNNING));
+                    new AgentExecResult("Task completed - no tool calls from LLM", AgentState.FINISHED));
             }
 
             // Act phase
