@@ -31,7 +31,6 @@
             <groupId>cn.lightr.ai</groupId>
             <artifactId>light-ai-chat-memory</artifactId>
             <version>${project.version}</version>
-            <optional>true</optional>
         </dependency>
 
         <!-- Light AI MCP Client (optional for MCP tool integration) -->
@@ -73,11 +72,5 @@
             <artifactId>slf4j-api</artifactId>
         </dependency>
 
-        <!-- Test -->
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
 </project>

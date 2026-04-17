@@ -547,6 +547,92 @@ public void queryExecutionHistory(String planId) {
 | `endTime` | Long | 结束时间戳 |
 | `status` | Enum | 执行状态 |
 
+## 会话管理
+
+### 简介
+
+AgentBuilderFactory 支持会话级别的上下文管理，通过 `sessionId()` 方法集成 light-ai-chat-memory 实现对话历史持久化。
+
+### 核心特性
+
+| 特性 | 说明 |
+|------|------|
+| **上下文持久化** | 对话历史自动保存到 ChatMemoryService |
+| **历史恢复** | 设置 sessionId 后自动加载之前的对话上下文 |
+| **会话隔离** | 不同 sessionId 之间完全隔离 |
+| **临时 Agent** | 每次请求创建新 Agent，执行后销毁 |
+
+### 使用方式
+
+```java
+@Autowired
+private AgentBuilderFactory agentBuilderFactory;
+
+@Autowired
+private ChatMemoryService chatMemoryService;
+
+String sessionId = "user-session-123";
+
+// 创建 Agent 并加载历史上下文
+ConfigurableDynaAgent agent = agentBuilderFactory.createConfigurableBuilder()
+    .name("SessionAgent")
+    .description("Agent with session context")
+    .sessionId(sessionId)  // 自动加载历史
+    .nextStepPrompt("请帮我创建一个 hello.txt 文件")
+    .build();
+
+// 执行任务
+AgentExecResult result = agent.runWithRecording("创建文件").join();
+
+// 保存历史到 ChatMemoryService
+chatMemoryService.addMessages(sessionId, agent.getAgentMessages()).block();
+
+// 第二次请求（同一会话，保持上下文）
+ConfigurableDynaAgent agent2 = agentBuilderFactory.createConfigurableBuilder()
+    .name("SessionAgent")
+    .sessionId(sessionId)  // Agent 会知道之前创建的文件
+    .nextStepPrompt("读取刚才创建的文件内容")
+    .build();
+
+agent2.runWithRecording("读取文件").join();
+chatMemoryService.addMessages(sessionId, agent2.getAgentMessages()).block();
+```
+
+### 配置
+
+添加 light-ai-chat-memory 依赖：
+
+```xml
+<dependency>
+    <groupId>cn.lightr.ai</groupId>
+    <artifactId>light-ai-chat-memory</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
+
+ChatMemoryService 会自动注入到 AgentBuilderFactory。
+
+### 架构图
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    AgentBuilderFactory                       │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  .sessionId(sessionId)                                       │
+│      ↓                                                       │
+│  build() 时:                                                 │
+│  1. chatMemoryService.getHistory(sessionId)  ← 加载历史      │
+│  2. agent.setAgentMessages(history)                          │
+│  3. agent.setConversationId(sessionId)                       │
+│      ↓                                                       │
+│  返回 Agent (已恢复上下文)                                    │
+│                                                              │
+│  执行完成后:                                                  │
+│  chatMemoryService.addMessages(sessionId, messages) ← 保存   │
+└─────────────────────────────────────────────────────────────┘
+```
+
 ## 依赖
 
 ```xml

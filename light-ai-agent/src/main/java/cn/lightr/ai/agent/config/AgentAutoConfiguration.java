@@ -26,6 +26,8 @@ import cn.lightr.ai.agent.tool.builtins.ReadFileTool;
 import cn.lightr.ai.agent.tool.builtins.WriteFileTool;
 import cn.lightr.ai.agent.tool.builtins.ListDirectoryTool;
 import cn.lightr.ai.core.client.LightAIClient;
+import cn.lightr.ai.memory.service.ChatMemoryService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -131,7 +133,13 @@ public class AgentAutoConfiguration {
             ParallelExecutionService parallelExecutionService,
             ToolCallbackProvider toolCallbackProvider,
             PlanExecutionRecorder planExecutionRecorder,
-            AgentProperties properties) {
+            AgentProperties properties,
+            ObjectProvider<ChatMemoryService> chatMemoryServiceProvider) {
+
+        ChatMemoryService chatMemoryService = chatMemoryServiceProvider.getIfAvailable();
+        if (chatMemoryService != null) {
+            log.info("AgentBuilderFactory created with ChatMemoryService integration");
+        }
 
         return new AgentBuilderFactory(
             aiClient,
@@ -141,7 +149,8 @@ public class AgentAutoConfiguration {
             parallelExecutionService,
             toolCallbackProvider,
             planExecutionRecorder,
-            properties
+            properties,
+            chatMemoryService
         );
     }
 }

@@ -1,2 +1,3 @@
 cn.lightr.ai.memory.autoconfigure.LightAiChatMemoryAutoConfiguration
 cn.lightr.ai.memory.autoconfigure.RedisChatMemoryAutoConfiguration
+cn.lightr.ai.memory.autoconfigure.JdbcChatMemoryAutoConfiguration

@@ -10,12 +10,10 @@ import cn.lightr.ai.memory.service.HistoryLimiterService;
 import cn.lightr.ai.memory.storage.ChatMemoryStorage;
 import cn.lightr.ai.memory.storage.FileChatMemoryStorage;
 import cn.lightr.ai.memory.storage.InMemoryChatMemoryStorage;
-import cn.lightr.ai.memory.storage.JdbcChatMemoryStorage;
 import cn.lightr.ai.memory.util.ChatMemoryHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -61,24 +59,8 @@ public class LightAiChatMemoryAutoConfiguration {
         );
     }
 
-    /**
-     * Configure JDBC storage
-     */
-    @Bean
-    @ConditionalOnMissingBean(ChatMemoryStorage.class)
-    @ConditionalOnClass(name = "org.springframework.jdbc.core.JdbcTemplate")
-    @ConditionalOnProperty(name = "lightr.ai.chat.memory.storage-type", havingValue = "JDBC")
-    public ChatMemoryStorage jdbcChatMemoryStorage(
-        @org.springframework.beans.factory.annotation.Autowired(required = false)
-        org.springframework.jdbc.core.JdbcTemplate jdbcTemplate
-    ) {
-        if (jdbcTemplate == null) {
-            log.warn("JdbcTemplate bean not found, JDBC storage will not be available");
-            return null;
-        }
-        log.info("Initializing JDBC chat memory storage");
-        return new JdbcChatMemoryStorage(jdbcTemplate);
-    }
+    // Redis storage is configured in RedisChatMemoryAutoConfiguration (separate file)
+    // to avoid ClassNotFoundException when Redis is not on classpath
 
     /**
      * Configure history limiter service
