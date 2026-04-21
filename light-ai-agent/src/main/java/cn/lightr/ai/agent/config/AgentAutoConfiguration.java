@@ -19,22 +19,22 @@ import cn.lightr.ai.agent.builder.AgentBuilderFactory;
 import cn.lightr.ai.agent.core.ToolCallbackProvider;
 import cn.lightr.ai.agent.recorder.service.InMemoryPlanExecutionRecorder;
 import cn.lightr.ai.agent.recorder.service.PlanExecutionRecorder;
-import cn.lightr.ai.agent.service.*;
+import cn.lightr.ai.agent.session.config.SessionMemoryAutoConfiguration;
 import cn.lightr.ai.agent.session.service.SessionMemoryService;
 import cn.lightr.ai.agent.session.storage.ConversationHistoryStorage;
+import cn.lightr.ai.agent.service.*;
 import cn.lightr.ai.agent.tool.*;
-import cn.lightr.ai.agent.tool.builtins.BashExecuteTool;
 import cn.lightr.ai.agent.tool.builtins.ReadFileTool;
 import cn.lightr.ai.agent.tool.builtins.WriteFileTool;
 import cn.lightr.ai.agent.tool.builtins.ListDirectoryTool;
 import cn.lightr.ai.core.client.LightAIClient;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,12 +43,14 @@ import java.util.List;
  * Agent auto configuration (JManus-aligned)
  *
  * Loads after MCP configuration to allow MCP tool injection
+ * 配置前缀：lightr.ai.agent
  *
  * @author Lightr
  */
 @Slf4j
 @AutoConfiguration(afterName = "cn.lightr.ai.mcp.client.common.autoconfigure.McpToolCallbackAutoConfiguration")
 @EnableConfigurationProperties(AgentProperties.class)
+@Import(SessionMemoryAutoConfiguration.class)
 public class AgentAutoConfiguration {
 
     @Bean
@@ -106,15 +108,6 @@ public class AgentAutoConfiguration {
      */
     protected List<ToolCallBiFunctionDef<?>> getDefaultTools() {
         List<ToolCallBiFunctionDef<?>> tools = new ArrayList<>();
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-
-        // Core tools
-        // tools.add(new TerminateTool(null, "message", mapper));
-        // tools.add(new ThinkTool(mapper));
-        // tools.add(new SystemErrorReportTool(null, mapper));
-
-        // Bash tool (cross-platform)
-        // tools.add(new BashExecuteTool());
 
         // File system tools (JManus-aligned)
         tools.add(new ReadFileTool());

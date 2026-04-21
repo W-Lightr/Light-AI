@@ -15,16 +15,21 @@
  */
 package cn.lightr.ai.agent.config;
 
+import cn.lightr.ai.agent.session.config.SessionMemoryProperties;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.NestedConfigurationProperty;
 
 /**
  * Agent configuration properties (JManus-aligned)
  *
+ * 配置前缀：lightr.ai.agent
+ * 包含 session-memory 子配置
+ *
  * @author Lightr
  */
 @Data
-@ConfigurationProperties(prefix = "light-ai-agent")
+@ConfigurationProperties(prefix = "lightr.ai.agent")
 public class AgentProperties {
 
     /**
@@ -91,4 +96,11 @@ public class AgentProperties {
      * Enable streaming response
      */
     private boolean streamingEnabled = true;
+
+    /**
+     * Session Memory 配置（嵌套）
+     * 配置前缀：lightr.ai.agent.session-memory
+     */
+    @NestedConfigurationProperty
+    private SessionMemoryProperties sessionMemory = new SessionMemoryProperties();
 }

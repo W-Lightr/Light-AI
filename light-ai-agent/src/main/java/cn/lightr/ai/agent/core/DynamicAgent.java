@@ -373,13 +373,16 @@ public class DynamicAgent extends ReActAgent {
     protected void handleCompletedExecution(AgentState finalState, List<AgentExecResult> results) {
         log.info("Agent {} handling completed execution with state: {}", name, finalState);
 
+        // Use currentPlanId as sessionId fallback for conversation history continuity
+        String effectiveSessionId = sessionId != null ? sessionId : currentPlanId;
+
         // Save conversation history for next request (CRITICAL for context continuity)
-        if (conversationHistoryStorage != null && sessionId != null && !agentMessages.isEmpty()) {
+        if (conversationHistoryStorage != null && effectiveSessionId != null && !agentMessages.isEmpty()) {
             try {
-                conversationHistoryStorage.save(sessionId, agentMessages)
+                conversationHistoryStorage.save(effectiveSessionId, agentMessages)
                     .subscribe(
                         v -> log.info("Conversation history saved for sessionId: {} ({} messages) on task completion",
-                            sessionId, agentMessages.size()),
+                            effectiveSessionId, agentMessages.size()),
                         error -> log.warn("Failed to save conversation history: {}", error.getMessage())
                     );
             } catch (Exception e) {
@@ -387,16 +390,16 @@ public class DynamicAgent extends ReActAgent {
             }
         }
 
-        // Force save Session Memory when task completes
-        if (sessionMemoryService != null && sessionId != null && currentExecutionRecord != null) {
+        // Force save Session Memory when task completes (使用 LLM 提取)
+        if (sessionMemoryService != null && effectiveSessionId != null && !agentMessages.isEmpty()) {
             try {
-                sessionMemoryService.forceExtraction(sessionId, nextStepPrompt, currentExecutionRecord)
+                sessionMemoryService.forceExtraction(effectiveSessionId, agentMessages)
                     .subscribe(
-                        record -> log.info("Session Memory saved for sessionId: {} on task completion", sessionId),
-                        error -> log.warn("Failed to save Session Memory on completion: {}", error.getMessage())
+                        record -> log.info("Session Memory extracted with LLM for sessionId: {} on task completion", effectiveSessionId),
+                        error -> log.warn("Failed to extract Session Memory on completion: {}", error.getMessage())
                     );
             } catch (Exception e) {
-                log.warn("Error saving Session Memory: {}", e.getMessage());
+                log.warn("Error extracting Session Memory: {}", e.getMessage());
             }
         }
     }
@@ -465,13 +468,32 @@ public class DynamicAgent extends ReActAgent {
                     // First step: use original task prompt
                     // Session Memory is NOT loaded here - it's only injected during compression
                     // when context window approaches the limit
+
+                    // 使用currentPlanId作为会话历史记录连续性的sessionId回退
+                    String effectiveSessionId = sessionId != null ? sessionId : currentPlanId;
+
+                    // 如果尚未设置，则从存储中加载对话历史记录
+                    // 这启用了使用planId作为会话标识符的跨请求上下文连续性
+                    if (agentMessages.isEmpty() && conversationHistoryStorage != null && effectiveSessionId != null) {
+                        try {
+                            List<Message> savedHistory = conversationHistoryStorage.get(effectiveSessionId).block();
+                            if (savedHistory != null && !savedHistory.isEmpty()) {
+                                agentMessages.addAll(savedHistory);
+                                log.info("Loaded {} messages from ConversationHistoryStorage for planId/sessionId: {}",
+                                    savedHistory.size(), effectiveSessionId);
+                            }
+                        } catch (Exception e) {
+                            log.debug("No saved conversation history for planId/sessionId: {}", effectiveSessionId);
+                        }
+                    }
+
                     nextStepMessage = getNextStepWithEnvMessage();
 
                     // 初始化会话内存 (仅首次尝试，用于后续压缩)
-                    if (attempt == 1 && sessionMemoryService != null && sessionId != null) {
-                        sessionMemoryService.initialize(sessionId, nextStepPrompt)
+                    if (attempt == 1 && sessionMemoryService != null && effectiveSessionId != null) {
+                        sessionMemoryService.initialize(effectiveSessionId, nextStepPrompt)
                             .subscribe(
-                                v -> log.debug("Session memory initialized for sessionId: {}", sessionId),
+                                v -> log.debug("Session memory initialized for sessionId: {}", effectiveSessionId),
                                 e -> log.warn("Failed to initialize session memory: {}", e.getMessage())
                             );
                     }
@@ -492,28 +514,28 @@ public class DynamicAgent extends ReActAgent {
                 }
 
                 // Debug: Log message count
-                log.info("Message history: {} messages ({} from history, attempt {})",
+                log.debug("Message history: {} messages ({} from history, attempt {})",
                     allMessages.size(), agentMessages.size(), attempt);
 
-                // Calculate input tokens
+                // 计算输入令牌
                 int inputTokenCount = conversationMemoryLimitService.calculateTotalTokens(allMessages);
 
-                // Memory compression - ONLY triggered when context exceeds threshold
-                // Session Memory is injected at this point, prepended to the FIRST user message
-                int compressionThreshold = sessionMemoryService != null && sessionMemoryService.getProperties() != null
-                    ? sessionMemoryService.getProperties().getMinTokensBetweenExtraction()
-                    : 40000;
-
-                if (inputTokenCount > compressionThreshold && sessionMemoryService != null && sessionId != null) {
-                    log.info("Context {} tokens exceeds threshold {}, triggering compression",
+                // 内存压缩-当上下文超过阈值时触发
+                // 使用memory-limit-tokens * memory-compression-threshold (与ConversationMemoryLimitService相同)
+                // session-memory.min-tokens-between-extraction (用于提取定时，而不是压缩)
+                int maxTokens = properties.getMemoryLimitTokens();
+                double thresholdRatio = properties.getMemoryCompressionThreshold();
+                int compressionThreshold = (int)(maxTokens * thresholdRatio);
+                log.debug("上下文 {} 令牌超过阈值 {}, 触发压缩",
                         inputTokenCount, compressionThreshold);
-
-                    // Trigger async extraction
-                    if (currentExecutionRecord != null) {
-                        sessionMemoryService.triggerExtractionAsync(sessionId, nextStepPrompt, currentExecutionRecord);
+                if (inputTokenCount > compressionThreshold) {
+                    // Trigger async extraction (使用 LLM，不阻塞)
+                    String effectiveSessionId = sessionId != null ? sessionId : currentPlanId;
+                    if (sessionMemoryService != null && effectiveSessionId != null) {
+                        sessionMemoryService.triggerExtractionAsync(effectiveSessionId, agentMessages);
                     }
 
-                    // Compress with Session Memory injection
+                    // Compress with Session Memory injection or standard compression
                     List<Message> compressedHistory = compressWithSessionMemory(agentMessages, inputTokenCount);
 
                     // Rebuild messages after compression
@@ -522,7 +544,7 @@ public class DynamicAgent extends ReActAgent {
                     allMessages.addAll(compressedHistory);
                     allMessages.add(nextStepMessage);
 
-                    log.info("After compression: {} messages, {} tokens",
+                    log.debug("压缩后: {} messages, {} tokens",
                         allMessages.size(), conversationMemoryLimitService.calculateTotalTokens(allMessages));
                 }
 
@@ -545,7 +567,7 @@ public class DynamicAgent extends ReActAgent {
                     .conversationId(getConversationId())
                     .build();
 
-                log.debug("Calling LLM with {} messages, {} tools, internalToolExecutionEnabled=false",
+                log.debug("使用 {} 消息、 {} 工具 调用LLMe",
                     reqMessages.size(), callbacks.size());
 
                 // Use streaming API - tool calls will be extracted without auto-execution
@@ -562,21 +584,21 @@ public class DynamicAgent extends ReActAgent {
                     inputTokenCount
                 );
 
-                // CRITICAL: Build proper conversation chain
-                // Add [nextStepMessage (if exists), assistant response] to history after interaction completes
-                // This ensures history reflects actual conversation: [user request, assistant, user tool_result, assistant, ...]
+               // 关键: 建立适当的对话链
+                // 交互完成后，将 [nextStepMessage (如果存在)，助手响应] 添加到历史记录
+                // 这确保历史记录反映实际的对话: [用户请求，助手，用户tool_result，助手，...]
 
-                // 1. First, add the user request (nextStepMessage) to history if it exists
-                // Only add on first attempt to avoid duplicates on retries
+                // 1.首先，将用户请求 (nextStepMessage) 添加到历史记录 (如果存在)
+                // 仅在第一次尝试时添加，以避免重试时重复
                 if (attempt == 1 && nextStepMessage != null) {
                     agentMessages.add(nextStepMessage);
                     log.debug("Added user request to history for step {}", currentStep);
                 }
 
-                // 2. Then, add the assistant response to history
+                // 2. 然后，将助手响应添加到历史记录
                 String responseText = agentStreamingResult.getResponseText();
 
-                // If response text is empty but tool calls exist, provide context about what was called
+                // 如果响应文本为空但存在工具调用，请提供有关调用内容的上下文
                 String assistantContent;
                 if ((responseText == null || responseText.isEmpty()) && agentStreamingResult.hasToolCalls()) {
                     StringBuilder toolSummary = new StringBuilder("[调用工具: ");
@@ -602,7 +624,7 @@ public class DynamicAgent extends ReActAgent {
                 agentMessages.add(assistantMessage);
                 log.info("Conversation history updated: {} messages total", agentMessages.size());
 
-                // Check if LLM requested tool calls
+                // 检查LLM是否请求了工具调用
                 if (agentStreamingResult.hasToolCalls()) {
                     log.info("Agent {} requested {} tools: {}",
                         getName(),
@@ -611,7 +633,7 @@ public class DynamicAgent extends ReActAgent {
                             .map(AssistantMessage.ToolCall::name)
                             .toList());
 
-                    // Record thinking completion
+                    // 记录思维完成情况
                     if (recorder != null && currentThinkActRecord != null) {
                         recorder.recordThinkingCompletion(
                             currentPlanId,
@@ -675,7 +697,7 @@ public class DynamicAgent extends ReActAgent {
     }
 
     /**
-     * Extract tool calls from ChatMessage (kept for backward compatibility)
+     * 从ChatMessage中提取工具调用 (为向后兼容而保留)
      */
     private List<AssistantMessage.ToolCall> extractToolCallsFromChatMessage(
             cn.lightr.ai.core.message.ChatMessage message) {

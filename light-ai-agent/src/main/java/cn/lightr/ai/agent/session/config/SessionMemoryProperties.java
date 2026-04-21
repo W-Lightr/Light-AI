@@ -6,10 +6,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * Session Memory 配置属性
  *
+ * 配置前缀：lightr.ai.agent.session-memory
+ * 作为 AgentProperties 的嵌套配置
+ *
  * @author Lightr
  */
 @Data
-@ConfigurationProperties(prefix = "light-ai.session-memory")
+@ConfigurationProperties(prefix = "lightr.ai.agent.session-memory")
 public class SessionMemoryProperties {
 
     /**

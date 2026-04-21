@@ -344,17 +344,22 @@ public class AgentBuilderFactory {
                 agent.setRecorder(recorder);
             }
 
-            // Set conversation ID
+            // Set conversation ID - use sessionId or fallback to planId (set later during run)
             if (sessionId != null) {
                 agent.setConversationId(sessionId);
             }
 
             // Set Session Memory Service if available
             // Note: Session Memory will be loaded in DynamicAgent on first request
-            if (sessionMemoryService != null && sessionId != null) {
+            // sessionId will be set to planId as fallback if not provided
+            if (sessionMemoryService != null) {
                 agent.setSessionMemoryService(sessionMemoryService);
-                agent.setSessionId(sessionId);
-                log.debug("Session memory service configured for sessionId: {}", sessionId);
+                if (sessionId != null) {
+                    agent.setSessionId(sessionId);
+                    log.debug("Session memory service configured for sessionId: {}", sessionId);
+                } else {
+                    log.debug("Session memory service configured (sessionId will use planId fallback)");
+                }
             }
 
             // Set Conversation History Storage for auto-saving history on task completion
@@ -364,13 +369,14 @@ public class AgentBuilderFactory {
             }
 
             // CRITICAL: Set conversation history from previous requests
-            // Priority: 1. Manually provided history  2. Auto-loaded from storage
+            // Priority: 1. Manually provided history  2. Auto-loaded from storage (using sessionId)
+            // Note: If sessionId is null, history will be loaded during think() using planId fallback
             if (history != null && !history.isEmpty()) {
                 // Manually provided history
                 agent.setAgentMessages(history);
                 log.info("Loaded {} messages from manually provided conversation history", history.size());
             } else if (conversationHistoryStorage != null && sessionId != null) {
-                // Auto-load from storage
+                // Auto-load from storage (only if sessionId is explicitly set)
                 try {
                     List<Message> savedHistory = conversationHistoryStorage.get(sessionId).block();
                     if (savedHistory != null && !savedHistory.isEmpty()) {
