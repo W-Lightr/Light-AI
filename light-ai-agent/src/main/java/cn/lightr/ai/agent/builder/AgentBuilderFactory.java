@@ -23,6 +23,9 @@ import cn.lightr.ai.agent.service.*;
 import cn.lightr.ai.agent.session.service.SessionMemoryService;
 import cn.lightr.ai.agent.session.storage.ConversationHistoryStorage;
 import cn.lightr.ai.agent.tool.ToolCallBiFunctionDef;
+import cn.lightr.ai.agent.tool.builtins.ReadFileTool;
+import cn.lightr.ai.agent.tool.builtins.WriteFileTool;
+import cn.lightr.ai.agent.tool.builtins.ListDirectoryTool;
 import cn.lightr.ai.core.client.LightAIClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.Message;
@@ -130,6 +133,18 @@ public class AgentBuilderFactory {
             sessionMemoryService,
             conversationHistoryStorage
         );
+    }
+
+    /**
+     * Get default built-in tools
+     * Used when no tools are configured
+     */
+    protected List<ToolCallBiFunctionDef<?>> getDefaultTools() {
+        List<ToolCallBiFunctionDef<?>> tools = new ArrayList<>();
+        tools.add(new ReadFileTool());
+        tools.add(new WriteFileTool());
+        tools.add(new ListDirectoryTool());
+        return tools;
     }
 
     /**
@@ -319,11 +334,23 @@ public class AgentBuilderFactory {
 
             String effectiveProviderId = providerId != null ? providerId : properties.getDefaultProviderId();
 
+            // 确定最终工具列表：如果用户配置了工具则使用用户配置的，否则使用默认工具
+            List<ToolCallBiFunctionDef<?>> finalTools = new ArrayList<>();
+            if (tools.isEmpty()) {
+                // 用户没有配置工具，使用默认工具
+                finalTools.addAll(getDefaultTools());
+                log.info("No tools configured, using default tools (ReadFile, WriteFile, ListDirectory)");
+            } else {
+                // 用户配置了工具，使用用户配置的工具
+                finalTools.addAll(tools);
+                log.info("Using {} user-configured tools", tools.size());
+            }
+
             ConfigurableDynaAgent agent = new ConfigurableDynaAgent(
                 name,
                 description,
                 nextStepPrompt,
-                tools,
+                finalTools,
                 agentProps,
                 aiClient,
                 effectiveProviderId,
