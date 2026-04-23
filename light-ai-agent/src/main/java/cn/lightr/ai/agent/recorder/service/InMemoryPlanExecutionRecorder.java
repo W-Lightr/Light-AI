@@ -205,7 +205,7 @@ public class InMemoryPlanExecutionRecorder implements PlanExecutionRecorder {
         toolInfo.setStartTime(System.currentTimeMillis());
         record.addToolCall(toolInfo);
 
-        log.debug("Recorded tool call: thinkActId={}, toolName={}, toolCallId={}",
+        log.debug("已记录的工具调用: thinkActId={}, toolName={}, toolCallId={}",
             thinkActId, toolInfo.getName(), toolInfo.getToolCallId());
     }
 

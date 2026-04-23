@@ -83,9 +83,8 @@ public class AgentAutoConfiguration {
             ObjectProvider<org.springframework.ai.mcp.SyncMcpToolCallbackProvider> mcpProvider) {
         ToolCallbackProvider provider = new ToolCallbackProvider();
 
-        // Register default tools
-        List<ToolCallBiFunctionDef<?>> defaultTools = getDefaultTools();
-        provider.registerTools(defaultTools);
+        // 不在此处注册默认工具，改为在 AgentBuilderFactory 中按需注入
+        // 原因：让用户配置的工具生效，只有在没有配置工具时才使用默认工具
 
         // Configure MCP if available (ObjectProvider handles optional dependency)
         org.springframework.ai.mcp.SyncMcpToolCallbackProvider mcp = mcpProvider.getIfAvailable();
