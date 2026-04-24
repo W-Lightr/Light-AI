@@ -136,10 +136,10 @@ public class AgentBuilderFactory {
     }
 
     /**
-     * Get default built-in tools (static for inner class access)
+     * Get default built-in tools
      * Used when no tools are configured
      */
-    protected static List<ToolCallBiFunctionDef<?>> getDefaultTools() {
+    protected List<ToolCallBiFunctionDef<?>> getDefaultTools() {
         List<ToolCallBiFunctionDef<?>> tools = new ArrayList<>();
         tools.add(new ReadFileTool());
         tools.add(new WriteFileTool());
