@@ -43,6 +43,14 @@ public abstract class ReActAgent extends BaseAgent {
     }
 
     /**
+     * Abstract method to get last response text
+     * Subclasses should implement this to return the AI's response
+     *
+     * @return Last response text
+     */
+    protected abstract String getLastResponseText();
+
+    /**
      * Think phase
      * Analyze current state and decide whether action is needed
      *
@@ -71,9 +79,13 @@ public abstract class ReActAgent extends BaseAgent {
 
             if (!shouldAct) {
                 // LLM 没有工具调用，表示任务完成或无法继续
-                // 直接结束 Agent 执行
+                // 直接结束 Agent 执行，返回 AI 的实际响应
+                String responseText = getLastResponseText();
                 return CompletableFuture.completedFuture(
-                    new AgentExecResult("Task completed - no tool calls from LLM", AgentState.FINISHED));
+                    new AgentExecResult(responseText != null && !responseText.isEmpty()
+                        ? responseText
+                        : "Task completed",
+                        AgentState.FINISHED));
             }
 
             // Act phase

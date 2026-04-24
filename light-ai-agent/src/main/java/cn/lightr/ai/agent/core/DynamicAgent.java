@@ -1285,6 +1285,20 @@ public class DynamicAgent extends ReActAgent {
         this.extraMessage = extraMessage != null ? new ArrayList<>(extraMessage) : new ArrayList<>();
     }
 
+    /**
+     * Get the last response text from AI
+     * Used when Agent execution ends without tool calls
+     *
+     * @return Last AI response text, or null if not available
+     */
+    @Override
+    public String getLastResponseText() {
+        if (agentStreamingResult != null) {
+            return agentStreamingResult.getResponseText();
+        }
+        return null;
+    }
+
     public List<Message> getAgentMessages() {
         return agentMessages;
     }
