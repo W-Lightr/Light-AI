@@ -367,3 +367,59 @@ ChatRequest quickRequest = ChatRequest.builder()
 ### Next Steps
 
 - None - task complete
+
+
+## Session 7: Agent工具控制机制检查与修复
+
+**Date**: 2026-04-30
+**Task**: Agent工具控制机制检查与修复
+
+### Summary
+
+(Add summary)
+
+### Main Changes
+
+## 工作内容
+
+### 问题修复
+- 修复 ConfigurableDynaAgent.getToolCallList() 覆盖问题：删除错误传递 null 的 override，继承 DynamicAgent 正确实现
+
+### 举一反三检查
+验证所有 Agent 类的 getToolCallList 实现：
+
+| 类 | 实现方式 | 状态 |
+|---|---|---|
+| BaseAgent | abstract 定义 | ✅ 无问题 |
+| ReActAgent | 无 override | ✅ 无问题 |
+| DynamicAgent | `getToolCallbacks(availableToolKeys)` | ✅ 正确实现 |
+| ConfigurableDynaAgent | 无 override (已删除) | ✅ 已修复 |
+
+### 新增文件
+- `ToolRegistry.java` - 工具注册接口
+- `ToolMetadata.java` - 工具元数据
+- `DefaultToolRegistry.java` - 默认实现 (收集内置+外部+MCP工具)
+
+### 工具控制策略
+- `availableToolKeys = null` → 所有工具
+- `availableToolKeys = []` → 无工具 (显式控制)
+- `availableToolKeys = ["key1", "key2"]` → 仅指定工具
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d34ed5f` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
