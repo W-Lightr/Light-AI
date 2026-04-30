@@ -23,15 +23,14 @@ import cn.lightr.ai.agent.service.*;
 import cn.lightr.ai.agent.session.service.SessionMemoryService;
 import cn.lightr.ai.agent.session.storage.ConversationHistoryStorage;
 import cn.lightr.ai.agent.tool.ToolCallBiFunctionDef;
-import cn.lightr.ai.agent.tool.builtins.ReadFileTool;
-import cn.lightr.ai.agent.tool.builtins.WriteFileTool;
-import cn.lightr.ai.agent.tool.builtins.ListDirectoryTool;
+import cn.lightr.ai.agent.tool.ToolRegistry;
 import cn.lightr.ai.core.client.LightAIClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.Message;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Agent builder factory (JManus-aligned)
@@ -54,6 +53,11 @@ public class AgentBuilderFactory {
     private final ConversationHistoryStorage conversationHistoryStorage; // 对话历史存储
 
     /**
+     * Tool Registry (optional, for tool discovery and selection)
+     */
+    private final ToolRegistry toolRegistry;
+
+    /**
      * Constructor
      */
     public AgentBuilderFactory(
@@ -67,7 +71,7 @@ public class AgentBuilderFactory {
             AgentProperties properties) {
         this(aiClient, streamingResponseHandler, conversationMemoryLimitService,
              agentInterruptionHelper, parallelExecutionService, toolCallbackProvider,
-             recorder, properties, null);
+             recorder, properties, null, null, null);
     }
 
     /**
@@ -85,7 +89,7 @@ public class AgentBuilderFactory {
             SessionMemoryService sessionMemoryService) {
         this(aiClient, streamingResponseHandler, conversationMemoryLimitService,
              agentInterruptionHelper, parallelExecutionService, toolCallbackProvider,
-             recorder, properties, sessionMemoryService, null);
+             recorder, properties, sessionMemoryService, null, null);
     }
 
     /**
@@ -102,6 +106,26 @@ public class AgentBuilderFactory {
             AgentProperties properties,
             SessionMemoryService sessionMemoryService,
             ConversationHistoryStorage conversationHistoryStorage) {
+        this(aiClient, streamingResponseHandler, conversationMemoryLimitService,
+             agentInterruptionHelper, parallelExecutionService, toolCallbackProvider,
+             recorder, properties, sessionMemoryService, conversationHistoryStorage, null);
+    }
+
+    /**
+     * Constructor with all parameters including ToolRegistry
+     */
+    public AgentBuilderFactory(
+            LightAIClient aiClient,
+            StreamingResponseHandler streamingResponseHandler,
+            ConversationMemoryLimitService conversationMemoryLimitService,
+            AgentInterruptionHelper agentInterruptionHelper,
+            ParallelExecutionService parallelExecutionService,
+            ToolCallbackProvider toolCallbackProvider,
+            PlanExecutionRecorder recorder,
+            AgentProperties properties,
+            SessionMemoryService sessionMemoryService,
+            ConversationHistoryStorage conversationHistoryStorage,
+            ToolRegistry toolRegistry) {
 
         this.aiClient = aiClient;
         this.streamingResponseHandler = streamingResponseHandler;
@@ -113,6 +137,16 @@ public class AgentBuilderFactory {
         this.properties = properties;
         this.sessionMemoryService = sessionMemoryService;
         this.conversationHistoryStorage = conversationHistoryStorage;
+        this.toolRegistry = toolRegistry;
+    }
+
+    /**
+     * Get Tool Registry for tool discovery
+     *
+     * @return ToolRegistry instance
+     */
+    public ToolRegistry getToolRegistry() {
+        return toolRegistry;
     }
 
     /**
@@ -136,18 +170,6 @@ public class AgentBuilderFactory {
     }
 
     /**
-     * Get default built-in tools
-     * Used when no tools are configured
-     */
-    protected List<ToolCallBiFunctionDef<?>> getDefaultTools() {
-        List<ToolCallBiFunctionDef<?>> tools = new ArrayList<>();
-        tools.add(new ReadFileTool());
-        tools.add(new WriteFileTool());
-        tools.add(new ListDirectoryTool());
-        return tools;
-    }
-
-    /**
      * Create a quick agent with default settings
      *
      * @param name Agent name
@@ -158,6 +180,37 @@ public class AgentBuilderFactory {
         return createConfigurableBuilder()
             .name(name)
             .description(description)
+            .providerId(properties.getDefaultProviderId())
+            .model(properties.getDefaultModel())
+            .build();
+    }
+
+    /**
+     * Create an agent with specific tools by keys
+     * Uses ToolRegistry to get tool definitions
+     *
+     * @param name Agent name
+     * @param description Agent description
+     * @param toolKeys List of tool keys to use
+     * @return Configurable agent
+     */
+    public ConfigurableDynaAgent createAgentWithToolKeys(
+            String name,
+            String description,
+            List<String> toolKeys) {
+
+        if (toolRegistry == null) {
+            log.warn("ToolRegistry not available, cannot create agent with tool keys");
+            return createQuickAgent(name, description);
+        }
+
+        Map<String, ToolCallBiFunctionDef<?>> toolsMap = toolRegistry.getToolsByKeys(toolKeys);
+        List<ToolCallBiFunctionDef<?>> tools = new ArrayList<>(toolsMap.values());
+
+        return createConfigurableBuilder()
+            .name(name)
+            .description(description)
+            .tools(tools)
             .providerId(properties.getDefaultProviderId())
             .model(properties.getDefaultModel())
             .build();
@@ -334,23 +387,47 @@ public class AgentBuilderFactory {
 
             String effectiveProviderId = providerId != null ? providerId : properties.getDefaultProviderId();
 
-            // 确定最终工具列表：如果用户配置了工具则使用用户配置的，否则使用默认工具
+            // 工具策略：显式控制，默认无工具
+            // - 不传递 toolKeys/tools → 无任何工具
+            // - 传递 toolKeys → 从 Registry/MCP 获取指定工具
+            // - 传递 tools 实例 → 使用用户提供的工具实例
+            // - 同时传递 → 合并两者：toolKeys 获取的 + tools 实例
             List<ToolCallBiFunctionDef<?>> finalTools = new ArrayList<>();
-            if (tools.isEmpty()) {
-                // 用户没有配置工具，使用默认工具
-                finalTools.addAll(getDefaultTools());
-                log.info("No tools configured, using default tools (ReadFile, WriteFile, ListDirectory)");
+            List<String> effectiveToolKeys = null;
+
+            boolean hasToolKeys = toolKeys != null && !toolKeys.isEmpty();
+            boolean hasToolInstances = !tools.isEmpty();
+
+            if (hasToolKeys || hasToolInstances) {
+                // 至少指定了某种工具
+                if (hasToolKeys) {
+                    // 从 Registry/MCP 获取指定 key 的工具
+                    effectiveToolKeys = new ArrayList<>(toolKeys);
+                    log.info("Agent will use {} tools from toolKeys: {}", toolKeys.size(), toolKeys);
+                }
+
+                if (hasToolInstances) {
+                    // 添加用户提供的工具实例
+                    finalTools.addAll(tools);
+                    log.info("Agent will also use {} user-provided tool instances", tools.size());
+                }
+
+                // 合并时的日志
+                if (hasToolKeys && hasToolInstances) {
+                    log.info("Agent will use combined tools: {} from toolKeys + {} instances",
+                        toolKeys.size(), tools.size());
+                }
             } else {
-                // 用户配置了工具，使用用户配置的工具
-                finalTools.addAll(tools);
-                log.info("Using {} user-configured tools", tools.size());
+                // 不传递任何工具 → 无工具
+                effectiveToolKeys = new ArrayList<>();  // 空列表表示无工具
+                log.info("Agent will have no tools (explicit control mode)");
             }
 
             ConfigurableDynaAgent agent = new ConfigurableDynaAgent(
                 name,
                 description,
                 nextStepPrompt,
-                finalTools,
+                effectiveToolKeys,  // 传递 toolKeys 限制可用工具
                 agentProps,
                 aiClient,
                 effectiveProviderId,
@@ -359,6 +436,13 @@ public class AgentBuilderFactory {
                 agentInterruptionHelper,
                 parallelExecutionService
             );
+
+            // 注册用户传入的工具实例
+            if (!finalTools.isEmpty()) {
+                for (ToolCallBiFunctionDef<?> tool : finalTools) {
+                    agent.addTool(tool);
+                }
+            }
 
             // Set ToolCallbackProvider first (contains MCP tools from Spring injection)
             agent.setToolCallbackProvider(toolCallbackProvider);

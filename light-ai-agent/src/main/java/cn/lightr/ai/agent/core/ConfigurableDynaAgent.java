@@ -129,27 +129,17 @@ public class ConfigurableDynaAgent extends DynamicAgent {
             provider = new ToolCallbackProvider();
         }
 
-        // Register configured tools
+        // Register configured tools (from builder)
         for (ToolCallBiFunctionDef<?> tool : configuredTools) {
             provider.registerTool(tool);
         }
 
         setToolCallbackProvider(provider);
-        log.info("Agent {} initialized with {} tools", getName(), provider.getToolCount());
-    }
 
-    @Override
-    public List<ToolCallback> getToolCallList() {
-        if (toolCallbackProvider == null) {
-            return Collections.emptyList();
-        }
-
-        // Use ToolCallbackProvider.getToolCallbacks() which includes MCP tools
-        // Pass null to get all tools (both registered and MCP)
-        List<ToolCallback> callbacks = toolCallbackProvider.getToolCallbacks(null);
-
-        log.debug("Agent {} returning {} tool callbacks (including MCP)", getName(), callbacks.size());
-        return callbacks;
+        // Log actual available tools count (filtered by availableToolKeys)
+        int actualToolCount = getToolCallList().size();
+        log.info("Agent {} initialized. Available tools: {} (configured: {}, availableToolKeys: {})",
+            getName(), actualToolCount, configuredTools.size(), availableToolKeys);
     }
 
     @Override

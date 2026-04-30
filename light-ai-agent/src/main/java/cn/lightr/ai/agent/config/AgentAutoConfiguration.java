@@ -23,10 +23,9 @@ import cn.lightr.ai.agent.session.config.SessionMemoryAutoConfiguration;
 import cn.lightr.ai.agent.session.service.SessionMemoryService;
 import cn.lightr.ai.agent.session.storage.ConversationHistoryStorage;
 import cn.lightr.ai.agent.service.*;
-import cn.lightr.ai.agent.tool.*;
-import cn.lightr.ai.agent.tool.builtins.ReadFileTool;
-import cn.lightr.ai.agent.tool.builtins.WriteFileTool;
-import cn.lightr.ai.agent.tool.builtins.ListDirectoryTool;
+import cn.lightr.ai.agent.tool.ToolCallBiFunctionDef;
+import cn.lightr.ai.agent.tool.ToolRegistry;
+import cn.lightr.ai.agent.tool.registry.DefaultToolRegistry;
 import cn.lightr.ai.core.client.LightAIClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -36,7 +35,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -77,20 +75,57 @@ public class AgentAutoConfiguration {
         return new ParallelExecutionService(properties);
     }
 
+    /**
+     * Tool Registry - central registry for all available tools (first)
+     * Collects built-in, external (Spring beans), and MCP tools
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public ToolRegistry toolRegistry(
+            ObjectProvider<org.springframework.ai.mcp.SyncMcpToolCallbackProvider> syncMcpProvider,
+            ObjectProvider<org.springframework.ai.mcp.AsyncMcpToolCallbackProvider> asyncMcpProvider,
+            ObjectProvider<ToolCallBiFunctionDef<?>> externalToolsProvider) {
+
+        DefaultToolRegistry registry = new DefaultToolRegistry();
+
+        // Register Sync MCP tools
+        registry.setSyncMcpToolCallbackProvider(syncMcpProvider);
+
+        // Register Async MCP tools
+        registry.setAsyncMcpToolCallbackProvider(asyncMcpProvider);
+
+        // Register external tools (custom ToolCallBiFunctionDef beans)
+        List<ToolCallBiFunctionDef<?>> externalTools = externalToolsProvider.stream().toList();
+        if (!externalTools.isEmpty()) {
+            registry.registerExternalTools(externalTools);
+            log.info("Registered {} external tool beans", externalTools.size());
+        }
+
+        log.info("ToolRegistry initialized with {} total tools", registry.getToolCount());
+        return registry;
+    }
+
     @Bean
     @ConditionalOnMissingBean
     public ToolCallbackProvider toolCallbackProvider(
-            ObjectProvider<org.springframework.ai.mcp.SyncMcpToolCallbackProvider> mcpProvider) {
-        ToolCallbackProvider provider = new ToolCallbackProvider();
+            ToolRegistry toolRegistry,
+            ObjectProvider<org.springframework.ai.mcp.SyncMcpToolCallbackProvider> syncMcpProvider,
+            ObjectProvider<org.springframework.ai.mcp.AsyncMcpToolCallbackProvider> asyncMcpProvider) {
 
-        // 不在此处注册默认工具，改为在 AgentBuilderFactory 中按需注入
-        // 原因：让用户配置的工具生效，只有在没有配置工具时才使用默认工具
+        ToolCallbackProvider provider = new ToolCallbackProvider(toolRegistry);
 
-        // Configure MCP if available (ObjectProvider handles optional dependency)
-        org.springframework.ai.mcp.SyncMcpToolCallbackProvider mcp = mcpProvider.getIfAvailable();
-        if (mcp != null) {
-            provider.setMcpToolCallbackProvider(mcp);
-            log.info("MCP tools integrated into ToolCallbackProvider");
+        // Configure Sync MCP if available
+        org.springframework.ai.mcp.SyncMcpToolCallbackProvider syncMcp = syncMcpProvider.getIfAvailable();
+        if (syncMcp != null) {
+            provider.setSyncMcpToolCallbackProvider(syncMcp);
+            log.info("Sync MCP tools integrated into ToolCallbackProvider");
+        }
+
+        // Configure Async MCP if available
+        org.springframework.ai.mcp.AsyncMcpToolCallbackProvider asyncMcp = asyncMcpProvider.getIfAvailable();
+        if (asyncMcp != null) {
+            provider.setAsyncMcpToolCallbackProvider(asyncMcp);
+            log.info("Async MCP tools integrated into ToolCallbackProvider");
         }
 
         return provider;
@@ -100,20 +135,6 @@ public class AgentAutoConfiguration {
     @ConditionalOnMissingBean
     public PlanExecutionRecorder planExecutionRecorder() {
         return new InMemoryPlanExecutionRecorder();
-    }
-
-    /**
-     * Get default built-in tools
-     */
-    protected List<ToolCallBiFunctionDef<?>> getDefaultTools() {
-        List<ToolCallBiFunctionDef<?>> tools = new ArrayList<>();
-
-        // File system tools (JManus-aligned)
-        tools.add(new ReadFileTool());
-        tools.add(new WriteFileTool());
-        tools.add(new ListDirectoryTool());
-
-        return tools;
     }
 
     @Bean
@@ -127,6 +148,7 @@ public class AgentAutoConfiguration {
             ToolCallbackProvider toolCallbackProvider,
             PlanExecutionRecorder planExecutionRecorder,
             AgentProperties properties,
+            ToolRegistry toolRegistry,
             ObjectProvider<SessionMemoryService> sessionMemoryServiceProvider,
             ObjectProvider<ConversationHistoryStorage> conversationHistoryStorageProvider) {
 
@@ -150,7 +172,8 @@ public class AgentAutoConfiguration {
             planExecutionRecorder,
             properties,
             sessionMemoryService,
-            conversationHistoryStorage
+            conversationHistoryStorage,
+            toolRegistry
         );
     }
 }

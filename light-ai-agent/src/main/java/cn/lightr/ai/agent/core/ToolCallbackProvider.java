@@ -16,20 +16,22 @@
 package cn.lightr.ai.agent.core;
 
 import cn.lightr.ai.agent.tool.*;
+import cn.lightr.ai.agent.tool.registry.DefaultToolRegistry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.ai.mcp.AsyncMcpToolCallbackProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
 import java.util.*;
-import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Tool callback provider (JManus-aligned)
- * Provides Spring AI ToolCallback from ToolCallBiFunctionDef
+ * Converts ToolCallBiFunctionDef to Spring AI ToolCallback
  *
- * Supports MCP tool integration via SyncMcpToolCallbackProvider
+ * Now uses ToolRegistry as the single source of tools
  *
  * @author Lightr
  */
@@ -37,36 +39,69 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ToolCallbackProvider {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final Map<String, ToolCallBackContext> toolCallBackContextMap = new ConcurrentHashMap<>();
 
     /**
-     * MCP Tool Callback Provider (optional, injected by Spring if available)
-     * When configured, MCP tools are automatically discovered and merged
+     * Tool Registry - single source of all tools
      */
-    private org.springframework.ai.mcp.SyncMcpToolCallbackProvider mcpToolCallbackProvider;
+    private ToolRegistry toolRegistry;
 
     /**
-     * Cached MCP tool callbacks (refreshed when MCP provider changes)
+     * Temporary tools registered for this provider (not in ToolRegistry)
+     * Used when tools are passed via Agent builder
+     */
+    private final Map<String, ToolCallBackContext> tempToolsMap = new ConcurrentHashMap<>();
+
+    /**
+     * Sync MCP Tool Callback Provider (optional)
+     */
+    private SyncMcpToolCallbackProvider syncMcpToolCallbackProvider;
+
+    /**
+     * Async MCP Tool Callback Provider (optional)
+     */
+    private AsyncMcpToolCallbackProvider asyncMcpToolCallbackProvider;
+
+    /**
+     * Cached MCP tool callbacks
      */
     private volatile List<ToolCallback> cachedMcpCallbacks = new ArrayList<>();
 
     /**
-     * Register a tool
-     *
-     * @param tool Tool to register
+     * Default constructor
+     */
+    public ToolCallbackProvider() {
+    }
+
+    /**
+     * Constructor with ToolRegistry
+     */
+    public ToolCallbackProvider(ToolRegistry toolRegistry) {
+        this.toolRegistry = toolRegistry;
+        log.info("ToolCallbackProvider initialized with ToolRegistry");
+    }
+
+    /**
+     * Set ToolRegistry as the single source of tools
+     */
+    public void setToolRegistry(ToolRegistry toolRegistry) {
+        this.toolRegistry = toolRegistry;
+        log.info("ToolRegistry configured as tool source");
+    }
+
+    /**
+     * Register a temporary tool (not added to ToolRegistry)
+     * Used when tools are passed via Agent builder
      */
     public void registerTool(ToolCallBiFunctionDef<?> tool) {
         String qualifiedKey = buildQualifiedKey(tool);
         ToolCallback callback = createToolCallback(tool);
         ToolCallBackContext context = ToolCallBackContext.of(callback, tool);
-        toolCallBackContextMap.put(qualifiedKey, context);
-        log.debug("Registered tool: {}", qualifiedKey);
+        tempToolsMap.put(qualifiedKey, context);
+        log.debug("Registered temporary tool: {}", qualifiedKey);
     }
 
     /**
-     * Register multiple tools
-     *
-     * @param tools Tools to register
+     * Register multiple temporary tools
      */
     public void registerTools(List<ToolCallBiFunctionDef<?>> tools) {
         for (ToolCallBiFunctionDef<?> tool : tools) {
@@ -105,7 +140,6 @@ public class ToolCallbackProvider {
                 try {
                     Object input = parseInput(toolDef, toolInput);
                     ToolContext context = ToolContext.builder().build();
-                    // Type safe due to parseInput returning correct type for toolDef
                     ToolExecuteResult result = ((ToolCallBiFunctionDef<Object>) toolDef).apply(input, context);
 
                     if (result == null) {
@@ -169,104 +203,151 @@ public class ToolCallbackProvider {
 
     /**
      * Get tool callbacks for specified keys
+     * Merges: ToolRegistry tools + temporary tools + MCP tools
      *
-     * @param toolKeys Tool keys (null or empty = all)
+     * @param toolKeys Tool keys (null = all, empty list = no tools)
      * @return List of tool callbacks
      */
     public List<ToolCallback> getToolCallbacks(List<String> toolKeys) {
         List<ToolCallback> allCallbacks = new ArrayList<>();
 
-        // Add registered tools
-        if (toolKeys == null || toolKeys.isEmpty()) {
-            allCallbacks.addAll(toolCallBackContextMap.values().stream()
+        // 空列表表示显式无工具，直接返回空
+        if (toolKeys != null && toolKeys.isEmpty()) {
+            log.debug("Explicitly no tools requested (empty toolKeys)");
+            return allCallbacks;
+        }
+
+        // 1. From ToolRegistry (if available)
+        if (toolRegistry != null) {
+            if (toolKeys == null) {
+                // null = 获取所有工具
+                Map<String, ToolCallBiFunctionDef<?>> registryTools =
+                    ((DefaultToolRegistry) toolRegistry).getBuiltinToolsMap();
+                registryTools.putAll(((DefaultToolRegistry) toolRegistry).getExternalToolsMap());
+
+                for (Map.Entry<String, ToolCallBiFunctionDef<?>> entry : registryTools.entrySet()) {
+                    allCallbacks.add(createToolCallback(entry.getValue()));
+                }
+            } else {
+                // 有指定 keys，只获取这些
+                Map<String, ToolCallBiFunctionDef<?>> selectedTools = toolRegistry.getToolsByKeys(toolKeys);
+                for (ToolCallBiFunctionDef<?> tool : selectedTools.values()) {
+                    allCallbacks.add(createToolCallback(tool));
+                }
+            }
+        }
+
+        // 2. Temporary tools (registered via Agent builder)
+        if (toolKeys == null) {
+            // null = 所有临时工具
+            allCallbacks.addAll(tempToolsMap.values().stream()
                 .map(ToolCallBackContext::getToolCallback)
                 .toList());
         } else {
+            // 指定 keys，只获取匹配的临时工具
             for (String key : toolKeys) {
-                ToolCallBackContext context = findToolContext(key);
-                if (context != null && context.hasToolCallback()) {
+                ToolCallBackContext context = tempToolsMap.get(key);
+                if (context != null) {
                     allCallbacks.add(context.getToolCallback());
                 }
             }
         }
 
-        // Merge MCP tools if available
-        allCallbacks.addAll(getMcpToolCallbacks());
+        // 3. MCP tools (按 toolKeys 过滤)
+        if (toolKeys == null) {
+            // null = 所有 MCP 工具
+            allCallbacks.addAll(getMcpToolCallbacks());
+        } else {
+            // 指定 keys，只获取匹配的 MCP 工具
+            List<ToolCallback> mcpCallbacks = getMcpToolCallbacks();
+            for (ToolCallback mcpCallback : mcpCallbacks) {
+                String mcpKey = mcpCallback.getToolDefinition().name();
+                if (toolKeys.contains(mcpKey)) {
+                    allCallbacks.add(mcpCallback);
+                }
+            }
+        }
+
+        log.debug("Returning {} tool callbacks for toolKeys: {}", allCallbacks.size(),
+            toolKeys == null ? "all" : toolKeys);
 
         return allCallbacks;
     }
 
     /**
-     * Get MCP tool callbacks (lazy load)
+     * Get MCP tool callbacks (lazy load from both Sync and Async providers)
      */
     public List<ToolCallback> getMcpToolCallbacks() {
-        if (mcpToolCallbackProvider == null) {
-            return cachedMcpCallbacks;
-        }
+        List<ToolCallback> mcpCallbacks = new ArrayList<>();
 
-        // Refresh cache if MCP provider exists
-        try {
-            ToolCallback[] mcpCallbacks = mcpToolCallbackProvider.getToolCallbacks();
-            if (mcpCallbacks != null && mcpCallbacks.length > 0) {
-                cachedMcpCallbacks = Arrays.asList(mcpCallbacks);
-                log.info("Loaded {} MCP tools: {}", mcpCallbacks.length,
-                    Arrays.stream(mcpCallbacks).map(c -> c.getToolDefinition().name()).toList());
+        // Sync MCP tools
+        if (syncMcpToolCallbackProvider != null) {
+            try {
+                ToolCallback[] callbacks = syncMcpToolCallbackProvider.getToolCallbacks();
+                if (callbacks != null && callbacks.length > 0) {
+                    mcpCallbacks.addAll(Arrays.asList(callbacks));
+                    log.debug("Loaded {} Sync MCP tools", callbacks.length);
+                }
+            } catch (Exception e) {
+                log.warn("Failed to get Sync MCP tool callbacks", e);
             }
-        } catch (Exception e) {
-            log.warn("Failed to get MCP tool callbacks", e);
         }
 
+        // Async MCP tools
+        if (asyncMcpToolCallbackProvider != null) {
+            try {
+                ToolCallback[] callbacks = asyncMcpToolCallbackProvider.getToolCallbacks();
+                if (callbacks != null && callbacks.length > 0) {
+                    mcpCallbacks.addAll(Arrays.asList(callbacks));
+                    log.debug("Loaded {} Async MCP tools", callbacks.length);
+                }
+            } catch (Exception e) {
+                log.warn("Failed to get Async MCP tool callbacks", e);
+            }
+        }
+
+        cachedMcpCallbacks = mcpCallbacks;
         return cachedMcpCallbacks;
     }
 
     /**
-     * Set MCP Tool Callback Provider (for Spring injection)
+     * Set Sync MCP Tool Callback Provider
      */
-    public void setMcpToolCallbackProvider(org.springframework.ai.mcp.SyncMcpToolCallbackProvider provider) {
-        this.mcpToolCallbackProvider = provider;
-        // Clear cache to force refresh
-        this.cachedMcpCallbacks = new ArrayList<>();
-        log.info("MCP Tool Callback Provider configured");
+    public void setSyncMcpToolCallbackProvider(SyncMcpToolCallbackProvider provider) {
+        this.syncMcpToolCallbackProvider = provider;
+        log.info("Sync MCP Tool Callback Provider configured");
+    }
+
+    /**
+     * Set Async MCP Tool Callback Provider
+     */
+    public void setAsyncMcpToolCallbackProvider(AsyncMcpToolCallbackProvider provider) {
+        this.asyncMcpToolCallbackProvider = provider;
+        log.info("Async MCP Tool Callback Provider configured");
+    }
+
+    /**
+     * Legacy method for backward compatibility
+     */
+    public void setMcpToolCallbackProvider(SyncMcpToolCallbackProvider provider) {
+        setSyncMcpToolCallbackProvider(provider);
     }
 
     /**
      * Get tool callback context
-     *
-     * @param toolKey Tool key
-     * @return Tool callback context or null
      */
     public ToolCallBackContext getToolCallBackContext(String toolKey) {
-        return findToolContext(toolKey);
-    }
-
-    /**
-     * Get all tool callback contexts
-     *
-     * @return Map of tool contexts
-     */
-    public Map<String, ToolCallBackContext> getAllToolCallBackContexts() {
-        return new HashMap<>(toolCallBackContextMap);
-    }
-
-    /**
-     * Find tool context by key (supports both qualified and unqualified names)
-     */
-    private ToolCallBackContext findToolContext(String toolKey) {
-        // Try exact match first
-        ToolCallBackContext context = toolCallBackContextMap.get(toolKey);
+        // Check temp tools first
+        ToolCallBackContext context = tempToolsMap.get(toolKey);
         if (context != null) {
             return context;
         }
 
-        // Try to find by unqualified name
-        for (Map.Entry<String, ToolCallBackContext> entry : toolCallBackContextMap.entrySet()) {
-            String qualifiedKey = entry.getKey();
-            int hyphenIndex = qualifiedKey.lastIndexOf('-');
-            if (hyphenIndex > 0 && hyphenIndex < qualifiedKey.length() - 1) {
-                String namePart = qualifiedKey.substring(hyphenIndex + 1);
-                if (namePart.equals(toolKey)) {
-                    return entry.getValue();
-                }
+        // Check ToolRegistry
+        if (toolRegistry != null) {
+            ToolCallBiFunctionDef<?> tool = toolRegistry.getTool(toolKey);
+            if (tool != null) {
+                return ToolCallBackContext.of(createToolCallback(tool), tool);
             }
         }
 
@@ -274,16 +355,38 @@ public class ToolCallbackProvider {
     }
 
     /**
+     * Get all tool callback contexts
+     */
+    public Map<String, ToolCallBackContext> getAllToolCallBackContexts() {
+        Map<String, ToolCallBackContext> allContexts = new HashMap<>(tempToolsMap);
+
+        if (toolRegistry != null) {
+            Map<String, ToolCallBiFunctionDef<?>> registryTools =
+                ((DefaultToolRegistry) toolRegistry).getBuiltinToolsMap();
+            registryTools.putAll(((DefaultToolRegistry) toolRegistry).getExternalToolsMap());
+
+            for (Map.Entry<String, ToolCallBiFunctionDef<?>> entry : registryTools.entrySet()) {
+                ToolCallBackContext context = ToolCallBackContext.of(
+                    createToolCallback(entry.getValue()), entry.getValue());
+                allContexts.put(entry.getKey(), context);
+            }
+        }
+
+        return allContexts;
+    }
+
+    /**
      * Get all registered tool keys (including MCP tools)
-     *
-     * @return Set of tool keys
      */
     public Set<String> getToolKeys() {
-        Set<String> allKeys = new HashSet<>(toolCallBackContextMap.keySet());
+        Set<String> allKeys = new HashSet<>(tempToolsMap.keySet());
+
+        if (toolRegistry != null) {
+            allKeys.addAll(toolRegistry.getAllToolKeys());
+        }
 
         // Add MCP tool names
-        List<ToolCallback> mcpCallbacks = getMcpToolCallbacks();
-        for (ToolCallback callback : mcpCallbacks) {
+        for (ToolCallback callback : cachedMcpCallbacks) {
             allKeys.add(callback.getToolDefinition().name());
         }
 
@@ -292,38 +395,34 @@ public class ToolCallbackProvider {
 
     /**
      * Get tool count (including MCP tools)
-     *
-     * @return Number of registered tools + MCP tools
      */
     public int getToolCount() {
-        return toolCallBackContextMap.size() + getMcpToolCallbacks().size();
+        int count = tempToolsMap.size();
+        if (toolRegistry != null) {
+            count += toolRegistry.getToolCount();
+        }
+        count += cachedMcpCallbacks.size();
+        return count;
     }
 
     /**
-     * Check if tool is registered
-     *
-     * @param toolKey Tool key
-     * @return true if registered
+     * Check if tool is available
      */
     public boolean hasTool(String toolKey) {
-        return findToolContext(toolKey) != null;
+        if (tempToolsMap.containsKey(toolKey)) {
+            return true;
+        }
+        if (toolRegistry != null && toolRegistry.hasTool(toolKey)) {
+            return true;
+        }
+        return false;
     }
 
     /**
-     * Unregister a tool
-     *
-     * @param toolKey Tool key
-     */
-    public void unregisterTool(String toolKey) {
-        toolCallBackContextMap.remove(toolKey);
-        log.debug("Unregistered tool: {}", toolKey);
-    }
-
-    /**
-     * Clear all tools
+     * Clear temporary tools
      */
     public void clear() {
-        toolCallBackContextMap.clear();
-        log.debug("Cleared all tools");
+        tempToolsMap.clear();
+        log.debug("Cleared temporary tools");
     }
 }
