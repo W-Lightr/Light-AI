@@ -423,3 +423,36 @@ ChatRequest quickRequest = ChatRequest.builder()
 ### Next Steps
 
 - None - task complete
+
+
+## Session 8: Bootstrap Guidelines - Fill backend development guidelines
+
+**Date**: 2026-05-06
+**Task**: Bootstrap Guidelines - Fill backend development guidelines
+**Branch**: `master`
+
+### Summary
+
+Filled all 5 backend guideline files (directory-structure, database, error-handling, logging, quality) with real code examples from the Light-AI codebase. Documented Java 17 + Spring Boot multi-module architecture, in-memory storage patterns, result-object error handling, SLF4J logging, and code quality standards.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fafdfc1` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
