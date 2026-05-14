@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 8
-- **Last Active**: 2026-05-06
+- **Total Sessions**: 9
+- **Last Active**: 2026-05-14
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~458 | Active |
+| `journal-1.md` | ~491 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 9 | 2026-05-14 | 修复工具注册重复和过滤问题 | `3e582f5` | `master` |
 | 8 | 2026-05-06 | Bootstrap Guidelines - Fill backend development guidelines | `fafdfc1` | `master` |
 | 7 | 2026-04-30 | Agent工具控制机制检查与修复 | `d34ed5f` |
 | 6 | 2026-04-16 | Agent执行记录系统与轮询API实现 | `587cddc` |

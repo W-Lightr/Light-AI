@@ -456,3 +456,36 @@ Filled all 5 backend guideline files (directory-structure, database, error-handl
 ### Next Steps
 
 - None - task complete
+
+
+## Session 9: 修复工具注册重复和过滤问题
+
+**Date**: 2026-05-14
+**Task**: 修复工具注册重复和过滤问题
+**Branch**: `master`
+
+### Summary
+
+修复 tools() 传入工具实例时 effectiveToolKeys 未设置导致 agent 获取所有工具的问题；在 ToolCallbackProvider.getToolCallbacks 中加入去重逻辑，临时工具优先于 ToolRegistry，解决 Multiple tools with the same name 错误
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3e582f5` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
