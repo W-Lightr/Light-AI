@@ -210,6 +210,7 @@ public class ToolCallbackProvider {
      */
     public List<ToolCallback> getToolCallbacks(List<String> toolKeys) {
         List<ToolCallback> allCallbacks = new ArrayList<>();
+        Set<String> addedNames = new HashSet<>();  // 用于去重
 
         // 空列表表示显式无工具，直接返回空
         if (toolKeys != null && toolKeys.isEmpty()) {
@@ -217,52 +218,62 @@ public class ToolCallbackProvider {
             return allCallbacks;
         }
 
-        // 1. From ToolRegistry (if available)
+        // 1. Temporary tools 优先（registered via Agent builder）
+        //    临时工具优先于 ToolRegistry，避免同名工具重复
+        if (toolKeys == null) {
+            for (ToolCallBackContext ctx : tempToolsMap.values()) {
+                String name = ctx.getToolCallback().getToolDefinition().name();
+                if (addedNames.add(name)) {
+                    allCallbacks.add(ctx.getToolCallback());
+                }
+            }
+        } else {
+            for (String key : toolKeys) {
+                ToolCallBackContext context = tempToolsMap.get(key);
+                if (context != null) {
+                    String name = context.getToolCallback().getToolDefinition().name();
+                    if (addedNames.add(name)) {
+                        allCallbacks.add(context.getToolCallback());
+                    }
+                }
+            }
+        }
+
+        // 2. From ToolRegistry (if available) — 跳过已添加的同名工具
         if (toolRegistry != null) {
             if (toolKeys == null) {
-                // null = 获取所有工具
                 Map<String, ToolCallBiFunctionDef<?>> registryTools =
                     ((DefaultToolRegistry) toolRegistry).getBuiltinToolsMap();
                 registryTools.putAll(((DefaultToolRegistry) toolRegistry).getExternalToolsMap());
 
                 for (Map.Entry<String, ToolCallBiFunctionDef<?>> entry : registryTools.entrySet()) {
-                    allCallbacks.add(createToolCallback(entry.getValue()));
+                    ToolCallback cb = createToolCallback(entry.getValue());
+                    if (addedNames.add(cb.getToolDefinition().name())) {
+                        allCallbacks.add(cb);
+                    }
                 }
             } else {
-                // 有指定 keys，只获取这些
                 Map<String, ToolCallBiFunctionDef<?>> selectedTools = toolRegistry.getToolsByKeys(toolKeys);
                 for (ToolCallBiFunctionDef<?> tool : selectedTools.values()) {
-                    allCallbacks.add(createToolCallback(tool));
+                    ToolCallback cb = createToolCallback(tool);
+                    if (addedNames.add(cb.getToolDefinition().name())) {
+                        allCallbacks.add(cb);
+                    }
                 }
             }
         }
 
-        // 2. Temporary tools (registered via Agent builder)
+        // 3. MCP tools (按 toolKeys 过滤) — 跳过已添加的同名工具
         if (toolKeys == null) {
-            // null = 所有临时工具
-            allCallbacks.addAll(tempToolsMap.values().stream()
-                .map(ToolCallBackContext::getToolCallback)
-                .toList());
-        } else {
-            // 指定 keys，只获取匹配的临时工具
-            for (String key : toolKeys) {
-                ToolCallBackContext context = tempToolsMap.get(key);
-                if (context != null) {
-                    allCallbacks.add(context.getToolCallback());
+            for (ToolCallback mcpCb : getMcpToolCallbacks()) {
+                if (addedNames.add(mcpCb.getToolDefinition().name())) {
+                    allCallbacks.add(mcpCb);
                 }
             }
-        }
-
-        // 3. MCP tools (按 toolKeys 过滤)
-        if (toolKeys == null) {
-            // null = 所有 MCP 工具
-            allCallbacks.addAll(getMcpToolCallbacks());
         } else {
-            // 指定 keys，只获取匹配的 MCP 工具
-            List<ToolCallback> mcpCallbacks = getMcpToolCallbacks();
-            for (ToolCallback mcpCallback : mcpCallbacks) {
+            for (ToolCallback mcpCallback : getMcpToolCallbacks()) {
                 String mcpKey = mcpCallback.getToolDefinition().name();
-                if (toolKeys.contains(mcpKey)) {
+                if (toolKeys.contains(mcpKey) && addedNames.add(mcpKey)) {
                     allCallbacks.add(mcpCallback);
                 }
             }
@@ -358,6 +369,7 @@ public class ToolCallbackProvider {
      * Get all tool callback contexts
      */
     public Map<String, ToolCallBackContext> getAllToolCallBackContexts() {
+        // 临时工具优先，避免与 ToolRegistry 中的同名工具冲突
         Map<String, ToolCallBackContext> allContexts = new HashMap<>(tempToolsMap);
 
         if (toolRegistry != null) {
@@ -366,9 +378,13 @@ public class ToolCallbackProvider {
             registryTools.putAll(((DefaultToolRegistry) toolRegistry).getExternalToolsMap());
 
             for (Map.Entry<String, ToolCallBiFunctionDef<?>> entry : registryTools.entrySet()) {
-                ToolCallBackContext context = ToolCallBackContext.of(
-                    createToolCallback(entry.getValue()), entry.getValue());
-                allContexts.put(entry.getKey(), context);
+                ToolCallback cb = createToolCallback(entry.getValue());
+                String cbName = cb.getToolDefinition().name();
+                // 跳过已存在的同名工具（临时工具优先）
+                if (!allContexts.containsKey(cbName)) {
+                    ToolCallBackContext context = ToolCallBackContext.of(cb, entry.getValue());
+                    allContexts.put(cbName, context);
+                }
             }
         }
 

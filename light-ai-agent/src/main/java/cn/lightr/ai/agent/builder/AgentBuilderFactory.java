@@ -409,6 +409,13 @@ public class AgentBuilderFactory {
                 if (hasToolInstances) {
                     // 添加用户提供的工具实例
                     finalTools.addAll(tools);
+                    // 从工具实例中提取名称加入 effectiveToolKeys，确保 agent 只使用这些工具
+                    if (effectiveToolKeys == null) {
+                        effectiveToolKeys = new ArrayList<>();
+                    }
+                    for (ToolCallBiFunctionDef<?> tool : tools) {
+                        effectiveToolKeys.add(buildQualifiedKeyForTool(tool));
+                    }
                     log.info("Agent will also use {} user-provided tool instances", tools.size());
                 }
 
@@ -501,6 +508,18 @@ public class AgentBuilderFactory {
             }
 
             return agent;
+        }
+
+        /**
+         * Build qualified key for tool (consistent with ToolCallbackProvider.buildQualifiedKey)
+         */
+        private String buildQualifiedKeyForTool(ToolCallBiFunctionDef<?> tool) {
+            String serviceGroup = tool.getServiceGroup();
+            String name = tool.getName();
+            if (serviceGroup != null && !serviceGroup.isEmpty() && !"default".equals(serviceGroup)) {
+                return serviceGroup + "-" + name;
+            }
+            return name;
         }
 
         private void validate() {
