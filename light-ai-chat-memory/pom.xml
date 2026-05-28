@@ -48,18 +48,6 @@
             <artifactId>spring-ai-starter-model-chat-memory</artifactId>
         </dependency>
 
-        <!-- Configuration Processor -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-configuration-processor</artifactId>
-            <optional>true</optional>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-autoconfigure-processor</artifactId>
-            <optional>true</optional>
-        </dependency>
-
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>
@@ -88,4 +76,28 @@
         </dependency>
 
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-deploy-plugin</artifactId>
+                <version>3.1.2</version>
+                <configuration>
+                    <skip>false</skip>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <distributionManagement>
+        <repository>
+            <id>jwzh</id>
+            <url>http://172.18.113.99:11081/repository/jwzh/</url>
+        </repository>
+        <snapshotRepository>
+            <id>jwzh</id>
+            <url>http://172.18.113.99:11081/repository/jwzh/</url>
+        </snapshotRepository>
+    </distributionManagement>
 </project>
