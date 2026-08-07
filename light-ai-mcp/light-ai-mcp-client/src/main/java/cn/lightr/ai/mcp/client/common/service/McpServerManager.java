@@ -58,6 +58,63 @@ public class McpServerManager {
 		McpClientTransport create();
 	}
 
+	/**
+	 * 添加服务器结果
+	 */
+	public record AddServerResult(
+			boolean success,
+			AddServerError errorType,
+			String serverName,
+			String message) {
+
+		/**
+		 * 添加成功
+		 */
+		public static AddServerResult success(String serverName) {
+			return new AddServerResult(true, null, serverName, null);
+		}
+
+		/**
+		 * 添加失败
+		 */
+		public static AddServerResult failure(AddServerError errorType, String serverName, String message) {
+			return new AddServerResult(false, errorType, serverName, message);
+		}
+
+		public boolean isSuccess() {
+			return success;
+		}
+
+		public boolean isFailure() {
+			return !success;
+		}
+	}
+
+	/**
+	 * 添加服务器错误类型
+	 */
+	public enum AddServerError {
+		/**
+		 * 服务器名已存在
+		 */
+		ALREADY_EXISTS,
+
+		/**
+		 * Transport 创建失败（如 URL 不可达、命令不存在）
+		 */
+		TRANSPORT_FAILED,
+
+		/**
+		 * 客户端初始化失败（包括客户端构造失败和 initialize() 调用失败）
+		 */
+		INIT_FAILED,
+
+		/**
+		 * 其他未知错误
+		 */
+		UNKNOWN
+	}
+
 	private final McpClientCommonProperties commonProperties;
 
 	private final McpClientCommonProperties.ClientType clientType;
@@ -158,7 +215,7 @@ public class McpServerManager {
 				new JacksonMcpJsonMapper(new ObjectMapper())
 		);
 
-		return addServer(serverName, factory);
+		return addServerBoolean(serverName, factory);
 	}
 
 	/**
@@ -214,7 +271,7 @@ public class McpServerManager {
 			}
 		};
 
-		return addServer(serverName, factory);
+		return addServerBoolean(serverName, factory);
 	}
 
 	/**
@@ -270,20 +327,25 @@ public class McpServerManager {
 			}
 		};
 
-		return addServer(serverName, factory);
+		return addServerBoolean(serverName, factory);
 	}
 
 	/**
 	 * 添加新的 MCP 服务器连接
 	 * @param serverName 服务器名称
 	 * @param transportFactory Transport 工厂
-	 * @return 是否添加成功
+	 * @return 添加结果，包含成功/失败状态和错误类型
 	 */
-	public boolean addServer(String serverName, TransportFactory transportFactory) {
+	public AddServerResult addServer(String serverName, TransportFactory transportFactory) {
 		if (isServerExists(serverName)) {
 			logger.warn("Server {} already exists", serverName);
-			return false;
+			return AddServerResult.failure(AddServerError.ALREADY_EXISTS, serverName,
+					"Server '" + serverName + "' already exists");
 		}
+
+		boolean transportCreated = false;
+		boolean clientCreated = false;
+		boolean clientInitialized = false;
 
 		try {
 			// 保存 transport 工厂
@@ -293,25 +355,30 @@ public class McpServerManager {
 
 			// 创建新的 transport 实例
 			McpClientTransport transport = transportFactory.create();
+			transportCreated = true;
 
 			if (clientType == McpClientCommonProperties.ClientType.SYNC) {
 				McpSyncClient client = createSyncClient(serverName, transport);
+				clientCreated = true;
 				if (commonProperties.isInitialized()) {
 					client.initialize();
+					clientInitialized = true;
 					serverStatusMap.put(serverName, true); // 标记为运行中
 				}
 				syncClientMap.put(serverName, client);
 				logger.info("Successfully added sync server: {}", serverName);
-				return true;
+				return AddServerResult.success(serverName);
 			} else {
 				McpAsyncClient client = createAsyncClient(serverName, transport);
+				clientCreated = true;
 				if (commonProperties.isInitialized()) {
 					client.initialize().block();
+					clientInitialized = true;
 					serverStatusMap.put(serverName, true); // 标记为运行中
 				}
 				asyncClientMap.put(serverName, client);
 				logger.info("Successfully added async server: {}", serverName);
-				return true;
+				return AddServerResult.success(serverName);
 			}
 		} catch (Exception e) {
 			logger.error("Failed to add server: {}", serverName, e);
@@ -319,8 +386,31 @@ public class McpServerManager {
 			transportFactoryMap.remove(serverName);
 			serverStatusMap.remove(serverName);
 			serverTypeMap.remove(serverName);
-			return false;
+
+			// 根据失败阶段分类错误
+			AddServerError errorType = classifyAddError(transportCreated, clientCreated, clientInitialized);
+			return AddServerResult.failure(errorType, serverName, e.getMessage());
 		}
+	}
+
+	private AddServerError classifyAddError(boolean transportCreated, boolean clientCreated, boolean clientInitialized) {
+		if (!transportCreated) {
+			return AddServerError.TRANSPORT_FAILED;
+		}
+		if (!clientCreated) {
+			return AddServerError.INIT_FAILED;
+		}
+		if (commonProperties.isInitialized() && !clientInitialized) {
+			return AddServerError.INIT_FAILED;
+		}
+		return AddServerError.UNKNOWN;
+	}
+
+	/**
+	 * 兼容 deprecated 方法的 boolean 返回，内部委托 {@link #addServer(String, TransportFactory)}
+	 */
+	private boolean addServerBoolean(String serverName, TransportFactory transportFactory) {
+		return addServer(serverName, transportFactory).isSuccess();
 	}
 
 	/**
