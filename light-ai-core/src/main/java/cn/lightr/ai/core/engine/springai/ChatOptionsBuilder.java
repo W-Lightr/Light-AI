@@ -5,7 +5,6 @@ import cn.lightr.ai.core.engine.EngineChatRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
-import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.tool.ToolCallback;
@@ -25,8 +24,9 @@ public class ChatOptionsBuilder {
 
     /**
      * 根据ChatModel类型和请求参数构建ChatOptions
-     * <p>当请求包含 toolCallbacks / toolContext 时，使用 ToolCallingChatOptions 包装
-     * 以支持 internalToolExecutionEnabled 选项
+     * <p>OpenAiChatOptions / ZhiPuAiChatOptions 均已实现 ToolCallingChatOptions，
+     * 其 builder 原生支持 internalToolExecutionEnabled / toolCallbacks / toolContext，
+     * 因此直接在具体 builder 中构建完整运行时参数，避免工具调用分支丢弃 model 等运行时参数。
      *
      * @param chatModel ChatModel实例
      * @param request   引擎请求
@@ -37,44 +37,14 @@ public class ChatOptionsBuilder {
             return null;
         }
 
-        ChatOptions baseOptions;
-
         if (chatModel instanceof OpenAiChatModel) {
-            baseOptions = buildOpenAiChatOptions(request);
+            return buildOpenAiChatOptions(request);
         } else if (chatModel instanceof ZhiPuAiChatModel) {
-            baseOptions = buildZhiPuAiChatOptions(request);
+            return buildZhiPuAiChatOptions(request);
         } else {
             log.warn("未知的ChatModel类型: {}, 使用OpenAI兼容模式", chatModel.getClass().getName());
-            baseOptions = buildOpenAiChatOptions(request);
+            return buildOpenAiChatOptions(request);
         }
-
-        // 如果有工具调用，使用 ToolCallingChatOptions 包装以支持 internalToolExecutionEnabled
-        if (hasToolCalling(request)) {
-            ToolCallingChatOptions.Builder toolOptionsBuilder = ToolCallingChatOptions.builder();
-
-            // 设置 internalToolExecutionEnabled，默认为 false（Agent 手动控制工具执行）
-            Boolean internalExecution = request.getInternalToolExecutionEnabled();
-            if (internalExecution == null) {
-                internalExecution = false; // 默认禁用自动执行，让 Agent 控制工具执行流程
-            }
-            toolOptionsBuilder.internalToolExecutionEnabled(internalExecution);
-
-            // 直接从 request 获取工具回调，而不是从 baseOptions
-            if (request.getToolCallbacks() != null && !request.getToolCallbacks().isEmpty()) {
-                toolOptionsBuilder.toolCallbacks(request.getToolCallbacks().toArray(new ToolCallback[0]));
-            }
-
-            // 直接从 request 获取工具上下文
-            if (request.getToolContext() != null) {
-                toolOptionsBuilder.toolContext(request.getToolContext().getContext());
-            }
-
-            log.debug("[ChatOptions] internalToolExecutionEnabled = {}", internalExecution);
-
-            return toolOptionsBuilder.build();
-        }
-
-        return baseOptions;
     }
 
     /**
@@ -163,6 +133,7 @@ public class ChatOptionsBuilder {
         }
 
         // 工具调用：通过 OpenAiChatOptions 原生 toolCallbacks 注入
+        // （OpenAiChatOptions 已实现 ToolCallingChatOptions，builder 支持完整运行时参数）
         if (hasToolCalling(request)) {
             if (request.getToolCallbacks() != null && !request.getToolCallbacks().isEmpty()) {
                 ToolCallback[] callbacks = request.getToolCallbacks().toArray(new ToolCallback[0]);
@@ -172,6 +143,14 @@ public class ChatOptionsBuilder {
             if (request.getToolContext() != null) {
                 builder.toolContext(request.getToolContext().getContext());
             }
+
+            // internalToolExecutionEnabled：默认 false，由 Agent 手动控制工具执行流程
+            Boolean internalExecution = request.getInternalToolExecutionEnabled();
+            if (internalExecution == null) {
+                internalExecution = false;
+            }
+            builder.internalToolExecutionEnabled(internalExecution);
+            log.debug("[OpenAI] internalToolExecutionEnabled = {}", internalExecution);
         }
 
         return builder.build();
@@ -179,8 +158,8 @@ public class ChatOptionsBuilder {
 
     /**
      * 构建智谱AI ChatOptions
-     * <p>智谱AI暂不支持 toolCallbacks 原生注入，有工具调用时回退到
-     * {@link ToolCallingChatOptions} 包装，保留所有智谱参数。
+     * <p>使用 {@link ZhiPuAiChatOptions} 原生 builder 构建完整参数
+     * （含 toolCallbacks / toolContext / internalToolExecutionEnabled）。
      */
     private ChatOptions buildZhiPuAiChatOptions(EngineChatRequest request) {
         ZhiPuAiChatOptions.Builder builder = ZhiPuAiChatOptions.builder();
@@ -241,6 +220,14 @@ public class ChatOptionsBuilder {
             if (request.getToolContext() != null) {
                 builder.toolContext(request.getToolContext().getContext());
             }
+
+            // internalToolExecutionEnabled：默认 false，由 Agent 手动控制工具执行流程
+            Boolean internalExecution = request.getInternalToolExecutionEnabled();
+            if (internalExecution == null) {
+                internalExecution = false;
+            }
+            builder.internalToolExecutionEnabled(internalExecution);
+            log.debug("[Zhipu] internalToolExecutionEnabled = {}", internalExecution);
         }
         ZhiPuAiChatOptions zhiPuOptions = builder.build();
 
