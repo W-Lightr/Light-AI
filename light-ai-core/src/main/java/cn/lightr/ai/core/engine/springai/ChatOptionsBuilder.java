@@ -144,7 +144,11 @@ public class ChatOptionsBuilder {
                 builder.toolContext(request.getToolContext().getContext());
             }
 
-            // internalToolExecutionEnabled：默认 false，由 Agent 手动控制工具执行流程
+            // internalToolExecutionEnabled：框架默认关闭（false），工具执行由 Agent/调用方手动控制，
+            // 与 ChatRequest / EngineChatRequest 的 @Builder.Default(false) 保持一致。
+            // 注意：Spring AI 原生语义下 null 表示"启用内部执行"，这里把 null 显式收拢为 false，
+            // 使框架层默认契约稳定（调用方未显式设置时工具不会被静默执行）。
+            // 若业务需要 Spring AI 自动执行工具循环（模型返回 tool_calls 后自动续跑），请显式传 true。
             Boolean internalExecution = request.getInternalToolExecutionEnabled();
             if (internalExecution == null) {
                 internalExecution = false;
@@ -221,7 +225,11 @@ public class ChatOptionsBuilder {
                 builder.toolContext(request.getToolContext().getContext());
             }
 
-            // internalToolExecutionEnabled：默认 false，由 Agent 手动控制工具执行流程
+            // internalToolExecutionEnabled：框架默认关闭（false），工具执行由 Agent/调用方手动控制，
+            // 与 ChatRequest / EngineChatRequest 的 @Builder.Default(false) 保持一致。
+            // 注意：Spring AI 原生语义下 null 表示"启用内部执行"，这里把 null 显式收拢为 false，
+            // 使框架层默认契约稳定（调用方未显式设置时工具不会被静默执行）。
+            // 若业务需要 Spring AI 自动执行工具循环（模型返回 tool_calls 后自动续跑），请显式传 true。
             Boolean internalExecution = request.getInternalToolExecutionEnabled();
             if (internalExecution == null) {
                 internalExecution = false;

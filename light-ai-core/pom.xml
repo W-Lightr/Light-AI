@@ -48,6 +48,18 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- 测试依赖 (版本由 spring-boot-dependencies BOM 管理) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!--AI相关依赖-->
         <dependency>
             <groupId>org.springframework.ai</groupId>

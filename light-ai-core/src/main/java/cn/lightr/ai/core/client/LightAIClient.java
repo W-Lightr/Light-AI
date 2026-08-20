@@ -72,6 +72,7 @@ public class LightAIClient {
                     .stream(false)
                     .toolCallbacks(request.getToolCallbacks())
                     .toolContext(request.getToolContext())
+                    .internalToolExecutionEnabled(request.getInternalToolExecutionEnabled())
                     .metadata(request.getMetadata())
                     .build();
 

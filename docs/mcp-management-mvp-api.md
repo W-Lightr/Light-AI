@@ -6,7 +6,7 @@
 
 ## 1. 设计概述
 
-在 `light-ai` 现有框架之上，新建一个 **Spring Boot 管理平台**，通过调用 `McpServerManager` / `McpServerInfoService` / `LightAIClient` 暴露 REST API，供前端管理界面调用。
+在 `light-ai` 现有框架之上，新建一个 **Spring Boot 管理平台**，通过调用 `McpServerManager` / `LightAIClient` 暴露 REST API，供前端管理界面调用。
 
 **核心原则：后端只写薄胶水层，所有 MCP 逻辑复用 `light-ai-mcp-client` 已有实现。**
 
@@ -350,7 +350,7 @@ public class ChatRequest {
 package cn.lightr.ai.management.service;
 
 import cn.lightr.ai.mcp.client.common.service.McpServerManager;
-import cn.lightr.ai.mcp.client.common.service.McpServerInfoService;
+import cn.lightr.ai.mcp.client.common.service.McpServerManager;
 import cn.lightr.ai.management.dto.*;
 import cn.lightr.ai.management.entity.McpServerConfig;
 import cn.lightr.ai.management.repository.McpServerConfigRepository;
@@ -371,41 +371,61 @@ public class McpServerService {
 
     // 注入框架已有的核心 Bean
     private final McpServerManager serverManager;
-    private final McpServerInfoService serverInfoService;
     private final McpServerConfigRepository configRepository;
     private final ObjectMapper objectMapper;
+
+    // 注意：McpServerInfoService 只遍历启动时快照的 client 列表，
+    // 动态添加的服务器不会出现在 getAllServerInfo() 中。
+    // 因此这里绕过它，直接用 McpServerManager 获取实时数据。
 
     // ---- 查询 ----
 
     public List<ServerDetailResponse> getAllServers() {
-        return serverInfoService.getAllServerInfo().stream()
-                .map(ServerDetailResponse::from).toList();
+        return serverManager.getAllSyncClients().stream()
+                .filter(io.modelcontextprotocol.client.McpSyncClient::isInitialized)
+                .map(client -> buildServerInfo(extractServerName(client), client))
+                .toList();
     }
 
     public Optional<ServerDetailResponse> getServer(String name) {
-        return Optional.ofNullable(serverInfoService.getServerInfo(name))
-                .map(ServerDetailResponse::from);
+        io.modelcontextprotocol.client.McpSyncClient client = serverManager.getSyncClient(name);
+        if (client == null || !client.isInitialized()) return Optional.empty();
+        return Optional.of(buildServerInfo(name, client));
     }
 
-    public int getServerCount()        { return serverInfoService.getServerCount(); }
-    public int getTotalToolCount()     { return serverInfoService.getTotalToolCount(); }
+    public int getServerCount() {
+        return (int) serverManager.getAllSyncClients().stream()
+                .filter(io.modelcontextprotocol.client.McpSyncClient::isInitialized)
+                .count();
+    }
+
+    public int getTotalToolCount() {
+        return getAllServers().stream().mapToInt(ServerDetailResponse::getToolCount).sum();
+    }
 
     // ---- 操作 ----
 
     public ServerDetailResponse addServer(AddServerRequest request) {
         String name = request.getName();
+
+        // 3. addServer 失败统一返回 false，无法区分"重名"和"连接失败"
+        //    业务层先查 isServerExists 给出明确提示，再捕获连接异常
         if (serverManager.isServerExists(name)) {
-            throw new IllegalArgumentException("服务器 '" + name + "' 已存在");
+            throw new IllegalArgumentException("服务器 '" + name + "' 已存在，请更换名称");
         }
 
-        // 1. 构建 transport 工厂
+        // 构建 transport 工厂
         McpServerManager.TransportFactory factory = buildTransportFactory(request);
 
-        // 2. 调用框架已有方法添加（自动初始化）
+        // 调用框架已有方法添加（自动初始化）
+        // addServer 内部对已存在名称直接 return false，不会抛异常；
+        // 连接失败才会抛异常，便于我们区分错误类型
         boolean added = serverManager.addServer(name, factory);
-        if (!added) throw new RuntimeException("添加服务器失败: " + name);
+        if (!added) {
+            throw new IllegalStateException("添加服务器失败: " + name + "（可能已被其他请求并发添加）");
+        }
 
-        // 3. 持久化配置到数据库
+        // 持久化配置到数据库
         saveConfig(request);
         log.info("Added MCP server: {} ({})", name, request.getTransportType());
 
@@ -456,6 +476,77 @@ public class McpServerService {
         return serverManager.getAllSyncClients().stream()
                 .filter(io.modelcontextprotocol.client.McpSyncClient::isInitialized)
                 .toList();
+    }
+
+    // ---- 内部：从 McpSyncClient 构建 ServerDetailResponse ----
+
+    private ServerDetailResponse buildServerInfo(String serverName, io.modelcontextprotocol.client.McpSyncClient client) {
+        try {
+            boolean initialized = client.isInitialized();
+
+            // 获取工具/资源/提示词数量
+            int toolCount = 0, resourceCount = 0, promptCount = 0;
+            List<String> toolNames = List.of();
+            if (initialized) {
+                try {
+                    McpSchema.ListToolsResult toolsResult = client.listTools();
+                    if (toolsResult != null && toolsResult.tools() != null) {
+                        toolCount = toolsResult.tools().size();
+                        toolNames = toolsResult.tools().stream().map(McpSchema.Tool::name).toList();
+                    }
+                } catch (Exception e) { log.warn("Failed to list tools for {}: {}", serverName, e.getMessage()); }
+
+                try {
+                    McpSchema.ListResourcesResult resResult = client.listResources();
+                    resourceCount = resResult != null && resResult.resources() != null ? resResult.resources().size() : 0;
+                } catch (Exception e) { /* ignore */ }
+
+                try {
+                    McpSchema.ListPromptsResult promptsResult = client.listPrompts();
+                    promptCount = promptsResult != null && promptsResult.prompts() != null ? promptsResult.prompts().size() : 0;
+                } catch (Exception e) { /* ignore */ }
+            }
+
+            // 服务器实现信息
+            McpSchema.Implementation serverImpl = null;
+            try { serverImpl = client.getServerInfo(); } catch (Exception e) { /* ignore */ }
+
+            McpServerInfo.ServerImplementation implInfo = serverImpl != null
+                    ? new McpServerInfo.ServerImplementation(serverImpl.name(), serverImpl.version())
+                    : new McpServerInfo.ServerImplementation("Unknown", "Unknown");
+
+            // 服务器类型和能力
+            McpServerInfo.ServerType serverType = serverManager.getServerType(serverName);
+            boolean isRunning = serverManager.isServerRunning(serverName);
+            McpServerInfo.ServerCapabilities capabilities = serverType == McpServerInfo.ServerType.DYNAMIC
+                    ? McpServerInfo.ServerCapabilities.forDynamicServer(isRunning)
+                    : McpServerInfo.ServerCapabilities.forInitializedServer(isRunning);
+
+            return new ServerDetailResponse(
+                    serverName, serverType.name(), initialized, initialized,
+                    toolCount, resourceCount, promptCount, toolNames, implInfo, capabilities
+            );
+        } catch (Exception e) {
+            log.error("Failed to build server info for " + serverName, e);
+            return new ServerDetailResponse(
+                    serverName, "INITIALIZED", false, false,
+                    0, 0, 0, List.of(),
+                    new McpServerInfo.ServerImplementation("Error", "Error"),
+                    new McpServerInfo.ServerCapabilities(false, false, false, false)
+            );
+        }
+    }
+
+    private String extractServerName(io.modelcontextprotocol.client.McpSyncClient client) {
+        try {
+            McpSchema.Implementation info = client.getClientInfo();
+            if (info != null && info.name() != null) {
+                String name = info.name();
+                int idx = name.lastIndexOf(" - ");
+                return idx > 0 ? name.substring(idx + 3) : name;
+            }
+        } catch (Exception e) { log.warn("Failed to extract server name", e); }
+        return "Unknown";
     }
 
     // ---- Transport 工厂构建（三种传输类型） ----
@@ -1105,7 +1196,52 @@ MVP 用 H2 file 模式（`jdbc:h2:file:./data/mcp-management`），数据持久�
 
 ### 8.5 工具 Schema 的获取时机
 
-`McpToolService` 在构建 `ToolDetailResponse` 时，先从 `McpServerInfoService` 获取工具名称列表（同步快），再尝试通过 `McpSyncClient.listTools()` 获取完整 schema。MVP 阶段先返回名称列表即可，需要完整 schema 时可扩展为懒加载或缓存。
+`McpToolService` 直接调用 `McpServerManager.getAllSyncClients()` 遍历实时连接的客户端，通过 `client.listTools()` 获取工具详情。这种方式绕过了 `McpServerInfoService`（该服务只遍历启动时快照的 client 列表，动态添加的服务器不会出现在其中）。
+
+### 8.6 客户端模式选择：固定 SYNC
+
+**当前代码固定使用 `SYNC` 模式**，原因如下：
+
+`McpServerManager.createAsyncClient()` 构造 `McpSchema.Implementation` 时只传了 2 个参数（`name, version`），而 `createSyncClient()` 传了 3 个参数（`connectedClientName, serverName, version`）。这导致 ASYNC 模式下 `extractServerName()` 无法从 `"mcp-client - serverName"` 格式中正确解析出 `serverName`，返回的服务器名称始终为 `"Unknown"`。
+
+```java
+// SYNC（正确）— 3 个参数
+McpSchema.Implementation clientInfo = new McpSchema.Implementation(
+        connectedClientName(commonProperties.getName(), serverName),  // ← "mcp-client - serverName"
+        serverName,
+        commonProperties.getVersion()
+);
+
+// ASYNC（BUG）— 缺第 2 个参数 serverName
+McpSchema.Implementation clientInfo = new McpSchema.Implementation(
+        connectedClientName(commonProperties.getName(), serverName),
+        commonProperties.getVersion()  // ← 这里少传了一个参数
+);
+```
+
+> **建议向上游提交 issue**：修复 `createAsyncClient()` 中的 `Implementation` 构造参数，使其与 `createSyncClient()` 一致。
+
+### 8.7 addServer 错误处理
+
+`McpServerManager.addServer()` 在"服务器名已存在"时直接 `return false`，不抛异常；只有在 transport 创建/连接失败时才抛异常。业务层的处理策略：
+
+```java
+// 1. 先查重名 → 给出明确提示
+if (serverManager.isServerExists(name)) {
+    throw new IllegalArgumentException("服务器 '" + name + "' 已存在，请更换名称");
+}
+
+// 2. 调用 addServer → 连接异常会直接抛出，可被上层捕获
+boolean added = serverManager.addServer(name, factory);
+if (!added) {
+    // 理论上不会走到这里（已通过 isServerExists 排除了重名情况）
+    throw new IllegalStateException("添加服务器失败（可能被并发请求抢先添加）");
+}
+```
+
+这样前端可以区分两种错误：
+- `400 Bad Request` — 名称重复
+- `500 Internal Server Error` — 连接失败
 
 ---
 
