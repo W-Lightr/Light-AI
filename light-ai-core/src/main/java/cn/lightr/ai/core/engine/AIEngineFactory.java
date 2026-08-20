@@ -4,39 +4,41 @@ import cn.lightr.ai.core.config.ProviderConfig;
 import cn.lightr.ai.core.config.ProxyConfig;
 import cn.lightr.ai.core.engine.custom.CustomAIEngine;
 import cn.lightr.ai.core.engine.springai.SpringAIEngine;
-import io.netty.channel.ChannelOption;
-import io.netty.handler.ssl.SslContext;
-import io.netty.handler.ssl.SslContextBuilder;
-import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
-import io.netty.handler.timeout.ReadTimeoutHandler;
-import io.netty.handler.timeout.WriteTimeoutHandler;
+import com.openai.client.OpenAIClient;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.model.SimpleApiKey;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.ai.zhipuai.ZhiPuAiChatModel;
-import org.springframework.ai.zhipuai.ZhiPuAiChatOptions;
-import org.springframework.ai.zhipuai.api.ZhiPuAiApi;
 import org.springframework.ai.anthropic.AnthropicChatModel;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
-import org.springframework.ai.anthropic.api.AnthropicApi;
-import org.springframework.http.client.reactive.ReactorClientHttpConnector;
-import org.springframework.http.client.ReactorClientHttpRequestFactory;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.netty.http.client.HttpClient;
-import reactor.netty.resources.ConnectionProvider;
-import reactor.netty.transport.ProxyProvider;
+import org.springframework.ai.anthropic.http.okhttp.AnthropicHttpClientBuilderCustomizer;
+import org.springframework.ai.anthropic.http.okhttp.SpringAiAnthropicHttpClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.openai.http.okhttp.OpenAiHttpClientBuilderCustomizer;
+import org.springframework.ai.openai.http.okhttp.SpringAiOpenAiHttpClient;
+import org.springframework.ai.openai.setup.OpenAiSetup;
 
-import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
  * AI引擎工厂
  * 根据配置创建对应的AI引擎实例
+ *
+ * <p>Spring AI 2.0 起 OpenAI / Anthropic 均基于官方厂商 SDK 客户端构建。
+ * HTTP 层定制（代理、超时、SSL、连接池）通过 {@link OpenAiHttpClientBuilderCustomizer}
+ * / {@link AnthropicHttpClientBuilderCustomizer} 作用于 Spring AI 自带的
+ * {@link SpringAiOpenAiHttpClient} / {@link SpringAiAnthropicHttpClient}（底层 okhttp）。
  *
  * @author Lightr
  */
@@ -86,9 +88,6 @@ public class AIEngineFactory {
             case "deepseek":
             case "moonshot":
                 return createOpenAiCompatibleModel(config);
-            case "zhipu":
-            case "zhipuai":
-                return createZhipuCompatibleModel(config);
             case "anthropic":
             case "claude":
                 return createAnthropicModel(config);
@@ -103,26 +102,33 @@ public class AIEngineFactory {
 
     /**
      * 创建OpenAI兼容的模型
+     *
+     * <p>Spring AI 2.0 使用官方 OpenAI Java SDK（{@link OpenAIClient}），
+     * 通过 {@link OpenAiSetup#setupSyncClient} 构建客户端：baseUrl / apiKey / 自定义头 /
+     * 代理 / 超时 / 最大重试均在此配置，HTTP 深度定制（SSL、连接池、调试日志）通过
+     * {@link OpenAiHttpClientBuilderCustomizer} 注入。
      */
     private ChatModel createOpenAiCompatibleModel(ProviderConfig config) {
-        // 创建OpenAiApi实例，配置API Key和Base URL
-        OpenAiApi.Builder apiBuilder = OpenAiApi.builder();
-        apiBuilder.apiKey(new SimpleApiKey(config.getApiKey()));
-        apiBuilder.baseUrl(config.getBaseUrl());
-        //completionsPath
-        if (config.getCompletionsPath() != null && !config.getCompletionsPath().isBlank()) {
-            apiBuilder.completionsPath(config.getCompletionsPath());
-        }
-        // 添加自定义请求头
-        apiBuilder.headers(config.getHeaders());
+        ProviderConfig.HttpClientConfig httpConfig = config.getHttpClient();
 
-        // 设置配置了代理和超时的 WebClient（流式请求）
-        apiBuilder.webClientBuilder(createConfiguredWebClientBuilder(config));
-
-        // 设置配置了代理和超时的 RestClient（非流式请求）
-        apiBuilder.restClientBuilder(createConfiguredRestClientBuilder(config));
-
-        OpenAiApi api = apiBuilder.build();
+        // 创建 OpenAIClient（官方 SDK），配置 API Key / Base URL / 自定义头 / 代理 / 超时
+        OpenAIClient client = OpenAiSetup.setupSyncClient(
+                resolveBaseUrl(config),          // baseUrl（折算 completionsPath）
+                config.getApiKey(),              // apiKey
+                null,                            // credential
+                null,                            // microsoftDeploymentName
+                null,                            // azureOpenAIServiceVersion
+                null,                            // organizationId
+                false,                           // microsoftFoundry
+                false,                           // githubModels
+                config.getModel(),               // model
+                Duration.ofMillis(httpConfig.getResponseTimeout()), // 超时
+                config.getMaxRetries() != null ? config.getMaxRetries() : 3, // 最大重试
+                createJavaProxy(config.getProxy()), // 代理
+                toSingleValueMap(config.getHeaders()), // 自定义请求头
+                null,                            // observationRegistry
+                null,                            // meterRegistry
+                createOpenAiHttpClientBuilderCustomizers(config)); // HTTP 自定义器
 
         // 配置Chat Options
         OpenAiChatOptions.Builder optionsBuilder = OpenAiChatOptions.builder()
@@ -162,103 +168,37 @@ public class AIEngineFactory {
 
         OpenAiChatOptions options = optionsBuilder.build();
 
-        // 使用Builder模式创建OpenAiChatModel
+        // 使用Builder模式创建OpenAiChatModel（SDK 2.0：openAiClient + options）
         return OpenAiChatModel.builder()
-            .openAiApi(api)
-            .defaultOptions(options)
+            .openAiClient(client)
+            .options(options)
             .build();
-    }
-    /**
-     * 创建智谱AI兼容的模型
-     */
-    private ChatModel createZhipuCompatibleModel(ProviderConfig config) {
-        // 创建ZhiPuAiApi实例，配置API Key
-        ZhiPuAiApi.Builder apiBuilder = ZhiPuAiApi.builder();
-        apiBuilder.apiKey(config.getApiKey());
-        apiBuilder.baseUrl(config.getBaseUrl());
-        //completionsPath
-        if (config.getCompletionsPath() != null && !config.getCompletionsPath().isBlank()) {
-            apiBuilder.completionsPath(config.getCompletionsPath());
-        }
-
-        // 设置配置了代理和超时的 WebClient（流式请求）
-        apiBuilder.webClientBuilder(createConfiguredWebClientBuilder(config));
-
-        // 设置配置了代理和超时的 RestClient（非流式请求）
-        apiBuilder.restClientBuilder(createConfiguredRestClientBuilder(config));
-
-        ZhiPuAiApi api = apiBuilder.build();
-
-        // 配置Chat Options
-        ZhiPuAiChatOptions.Builder optionsBuilder = ZhiPuAiChatOptions.builder()
-                .model(config.getModel());
-
-        // 应用通用参数配置
-        applyCommonChatOptions(config, new ChatOptionsAdapter() {
-            @Override
-            public void setTemperature(Double value) {
-                optionsBuilder.temperature(value);
-            }
-
-            @Override
-            public void setMaxTokens(Integer value) {
-                optionsBuilder.maxTokens(value);
-            }
-
-            @Override
-            public void setTopP(Double value) {
-                optionsBuilder.topP(value);
-            }
-        });
-
-        // 智谱AI特有参数
-        if (config.getExtraArg() != null) {
-            if (config.getExtraArg().containsKey("requestId")) {
-                optionsBuilder.requestId((String) config.getExtraArg().get("requestId"));
-            }
-
-            if (config.getExtraArg().containsKey("doSample")) {
-                Object doSample = config.getExtraArg().get("doSample");
-                optionsBuilder.doSample(doSample instanceof Boolean ? (Boolean) doSample : null);
-            }
-        }
-
-        ZhiPuAiChatOptions options = optionsBuilder.build();
-
-        // 使用Builder模式创建ZhiPuAiChatModel
-        return new ZhiPuAiChatModel(api, options);
     }
 
     /**
      * 创建Anthropic兼容的模型
      * 支持Claude系列模型
+     *
+     * <p>Spring AI 2.0 中 Anthropic 客户端由模型从 {@link AnthropicChatOptions} 的
+     * apiKey / baseUrl / timeout / maxRetries 自动构建，HTTP 深度定制通过
+     * {@link AnthropicHttpClientBuilderCustomizer} 注入。
      */
     private ChatModel createAnthropicModel(ProviderConfig config) {
-        // 创建AnthropicApi实例，配置API Key和Base URL
-        AnthropicApi.Builder apiBuilder = AnthropicApi.builder();
-        apiBuilder.apiKey(config.getApiKey());
+        ProviderConfig.HttpClientConfig httpConfig = config.getHttpClient();
 
-        // 如果配置了自定义baseUrl，则使用自定义URL
-        if (config.getBaseUrl() != null && !config.getBaseUrl().isBlank()) {
-            apiBuilder.baseUrl(config.getBaseUrl());
-        }
-
-        // 添加自定义请求头
-        // if (config.getHeaders() != null && !config.getHeaders().isEmpty()) {
-        //     apiBuilder..headers(config.getHeaders());
-        // }
-
-        // 设置配置了代理和超时的 WebClient（流式请求）
-        apiBuilder.webClientBuilder(createConfiguredWebClientBuilder(config));
-
-        // 设置配置了代理和超时的 RestClient（非流式请求）
-        apiBuilder.restClientBuilder(createConfiguredRestClientBuilder(config));
-
-        AnthropicApi api = apiBuilder.build();
-
-        // 配置Chat Options
+        // 配置Chat Options（连接信息在 2.0 中经 options 传递）
         AnthropicChatOptions.Builder optionsBuilder = AnthropicChatOptions.builder()
-                .model(config.getModel());
+                .model(config.getModel())
+                .apiKey(config.getApiKey())
+                .baseUrl(resolveBaseUrl(config))
+                .timeout(Duration.ofMillis(httpConfig.getResponseTimeout()))
+                .maxRetries(config.getMaxRetries() != null ? config.getMaxRetries() : 3);
+
+        // 自定义请求头
+        Map<String, String> headers = toSingleValueMap(config.getHeaders());
+        if (!headers.isEmpty()) {
+            optionsBuilder.httpHeaders(headers);
+        }
 
         // 应用通用参数配置
         applyCommonChatOptions(config, new ChatOptionsAdapter() {
@@ -297,155 +237,238 @@ public class AIEngineFactory {
 
         AnthropicChatOptions options = optionsBuilder.build();
 
-        // 使用Builder模式创建AnthropicChatModel
+        // 使用Builder模式创建AnthropicChatModel（2.0：options 携带连接信息 + HTTP 自定义器）
         return AnthropicChatModel.builder()
-            .anthropicApi(api)
-            .defaultOptions(options)
+            .options(options)
+            .httpClientBuilderCustomizers(createAnthropicHttpClientBuilderCustomizers(config))
             .build();
     }
 
     /**
-     * 创建配置了代理、超时、连接池和SSL的 Reactor Netty HttpClient（生产级配置）
-     * WebClient 和 RestClient 共用此方法，避免代码重复
+     * 创建 OpenAI HTTP 客户端自定义器（okhttp）
+     * 覆盖：超时、连接池、代理认证、insecure SSL、调试日志
+     *
+     * <p>注意：代理地址本身已通过 {@link OpenAiSetup#setupSyncClient} 传入；
+     * okhttp 的连接池模型与 Reactor Netty 不同（空闲连接数 + keep-alive 时长），
+     * maxConnections / maxLifeTime / evictionInterval / metricsEnabled 无直接对应项，
+     * 连接超时使用 okhttp 默认 10s（与默认配置一致）。
      */
-    private HttpClient createConfiguredHttpClient(ProviderConfig config) {
-        ProviderConfig.HttpClientConfig httpConfig = config.getHttpClient();
+    private List<OpenAiHttpClientBuilderCustomizer> createOpenAiHttpClientBuilderCustomizers(ProviderConfig config) {
+        List<OpenAiHttpClientBuilderCustomizer> customizers = new ArrayList<>();
+        ProviderConfig.HttpClientConfig http = config.getHttpClient();
+        ProxyConfig proxy = config.getProxy();
 
-        // 创建连接池（如果启用）
-        HttpClient httpClient;
-        if (Boolean.TRUE.equals(httpConfig.getPoolEnabled())) {
-            ConnectionProvider connectionProvider = ConnectionProvider.builder(config.getId() + "-pool")
-                .maxConnections(httpConfig.getMaxConnections())
-                .maxIdleTime(httpConfig.getMaxIdleTime() != null ?
-                    Duration.ofMillis(httpConfig.getMaxIdleTime()) : Duration.ZERO)
-                .maxLifeTime(httpConfig.getMaxLifeTime() != null ?
-                    Duration.ofMillis(httpConfig.getMaxLifeTime()) : Duration.ZERO)
-                .pendingAcquireTimeout(Duration.ofMillis(httpConfig.getPendingAcquireTimeout()))
-                .pendingAcquireMaxCount(httpConfig.getMaxPendingAcquires())
-                .evictInBackground(Duration.ofMillis(httpConfig.getEvictionInterval()))
-                .metrics(Boolean.TRUE.equals(httpConfig.getMetricsEnabled()))
-                .build();
+        // 请求/响应超时
+        customizers.add(builder -> builder.timeout(Duration.ofMillis(http.getResponseTimeout())));
 
-            httpClient = HttpClient.create(connectionProvider);
-            log.debug("Connection pool enabled for provider {}: maxConnections={}, maxPerHost={}",
-                config.getId(), httpConfig.getMaxConnections(), httpConfig.getMaxConnectionsPerHost());
-        } else {
-            httpClient = HttpClient.create();
-            log.debug("Connection pool disabled for provider {}", config.getId());
-        }
-
-        // 配置连接超时
-        httpClient = httpClient.option(ChannelOption.CONNECT_TIMEOUT_MILLIS, httpConfig.getConnectTimeout());
-
-        // 配置 TCP 选项
-        if (Boolean.TRUE.equals(httpConfig.getKeepAlive())) {
-            httpClient = httpClient.option(ChannelOption.SO_KEEPALIVE, true);
-        }
-        if (Boolean.TRUE.equals(httpConfig.getTcpNoDelay())) {
-            httpClient = httpClient.option(ChannelOption.TCP_NODELAY, true);
-        }
-
-        // 配置读写超时
-        httpClient = httpClient.doOnConnected(conn -> {
-            conn.addHandlerLast(new ReadTimeoutHandler(httpConfig.getReadTimeout(), TimeUnit.MILLISECONDS));
-            conn.addHandlerLast(new WriteTimeoutHandler(httpConfig.getWriteTimeout(), TimeUnit.MILLISECONDS));
+        // 连接池：空闲连接数 + keep-alive 时长
+        customizers.add(builder -> {
+            Integer maxIdle = Boolean.TRUE.equals(http.getPoolEnabled()) ? http.getMaxConnectionsPerHost() : 0;
+            builder.maxIdleConnections(maxIdle);
+            builder.keepAliveDuration(Duration.ofMillis(http.getMaxIdleTime()));
         });
 
-        // 配置响应超时
-        httpClient = httpClient.responseTimeout(Duration.ofMillis(httpConfig.getResponseTimeout()));
-
-        // 配置代理
-        ProxyConfig proxyConfig = config.getProxy();
-        if (proxyConfig != null && Boolean.TRUE.equals(proxyConfig.getEnabled())) {
-            log.debug("Configuring proxy for provider {}: {}:{}",
-                config.getId(), proxyConfig.getHost(), proxyConfig.getPort());
-
-            final String username = proxyConfig.getUsername();
-            final String password = proxyConfig.getPassword();
-
-            httpClient = httpClient.proxy(proxy -> {
-                ProxyProvider.Proxy proxyType = "http".equalsIgnoreCase(proxyConfig.getProtocol())
-                    ? ProxyProvider.Proxy.HTTP
-                    : ProxyProvider.Proxy.SOCKS5;
-
-                ProxyProvider.Builder builder = proxy.type(proxyType)
-                     .host(proxyConfig.getHost())
-                     .port(proxyConfig.getPort());
-
-                // 配置代理认证（如果提供了用户名和密码）
-                if (username != null && !username.isEmpty() && password != null && !password.isEmpty()) {
-                    builder.username(username).password(s -> password);
-                }
-            });
+        // 代理认证（代理本身经 setupSyncClient 配置）
+        if (hasProxyAuth(proxy)) {
+            customizers.add(builder -> builder.proxyAuthenticator(
+                    com.openai.core.http.ProxyAuthenticator.basic(proxy.getUsername(), proxy.getPassword())));
         }
 
-        // 配置 SSL（insecure 模式）
-        if (proxyConfig != null && Boolean.TRUE.equals(proxyConfig.getInsecure())) {
-            log.warn("SSL certificate verification is DISABLED for provider {}. " +
-                    "This should ONLY be used in development/testing environments!", config.getId());
-
-            try {
-                SslContext sslContext = SslContextBuilder
-                    .forClient()
-                    .trustManager(InsecureTrustManagerFactory.INSTANCE)
-                    .build();
-
-                httpClient = httpClient.secure(sslSpec -> sslSpec.sslContext(sslContext));
-            } catch (SSLException e) {
-                log.error("Failed to create insecure SSL context for provider {}", config.getId(), e);
-                throw new RuntimeException("Failed to configure insecure SSL", e);
-            }
+        // insecure SSL（信任所有证书，仅开发环境）
+        if (proxy != null && Boolean.TRUE.equals(proxy.getInsecure())) {
+            customizers.add(builder -> applyInsecureSsl(builder));
         }
 
-        // 配置 HTTP/2（如果启用）
-        if (Boolean.TRUE.equals(httpConfig.getHttp2Enabled())) {
-            httpClient = httpClient.protocol(reactor.netty.http.HttpProtocol.H2);
-            log.debug("HTTP/2 enabled for provider {}", config.getId());
-        }
-
-        // 配置请求压缩
-        if (Boolean.TRUE.equals(httpConfig.getCompress())) {
-            httpClient = httpClient.compress(true);
-        }
-
-        // 配置重定向跟随
-        if (Boolean.TRUE.equals(httpConfig.getFollowRedirect())) {
-            httpClient = httpClient.followRedirect(true);
-        }
-
-        // 配置 Wiretap（调试日志）
-        if (Boolean.TRUE.equals(httpConfig.getWiretap())) {
-            httpClient = httpClient.wiretap(true);
+        // 调试日志（对应原 wiretap）
+        if (Boolean.TRUE.equals(http.getWiretap())) {
+            customizers.add(builder -> builder.interceptor(new LoggingInterceptor()));
             log.warn("Wiretap (debug logging) is ENABLED for provider {}. " +
                     "This may impact performance in production!", config.getId());
         }
 
-        log.debug("Reactor Netty HttpClient configured for provider {}: connectTimeout={}ms, " +
-                "readTimeout={}ms, writeTimeout={}ms, responseTimeout={}ms, poolEnabled={}, maxConnections={}",
-                config.getId(), httpConfig.getConnectTimeout(), httpConfig.getReadTimeout(),
-                httpConfig.getWriteTimeout(), httpConfig.getResponseTimeout(),
-                httpConfig.getPoolEnabled(), httpConfig.getMaxConnections());
-
-        return httpClient;
+        log.debug("OpenAI okhttp configured for provider {}: timeout={}ms, poolEnabled={}, maxConnectionsPerHost={}",
+                config.getId(), http.getResponseTimeout(), http.getPoolEnabled(), http.getMaxConnectionsPerHost());
+        return customizers;
     }
 
     /**
-     * 创建配置了代理、超时的 WebClient.Builder（用于流式请求）
+     * 创建 Anthropic HTTP 客户端自定义器（okhttp）
+     * 覆盖：代理、代理认证、超时、连接池、insecure SSL、调试日志
      */
-    private WebClient.Builder createConfiguredWebClientBuilder(ProviderConfig config) {
-        HttpClient httpClient = createConfiguredHttpClient(config);
-        return WebClient.builder()
-            .clientConnector(new ReactorClientHttpConnector(httpClient));
+    private List<AnthropicHttpClientBuilderCustomizer> createAnthropicHttpClientBuilderCustomizers(ProviderConfig config) {
+        List<AnthropicHttpClientBuilderCustomizer> customizers = new ArrayList<>();
+        ProviderConfig.HttpClientConfig http = config.getHttpClient();
+        ProxyConfig proxy = config.getProxy();
+
+        // 请求/响应超时
+        customizers.add(builder -> builder.timeout(Duration.ofMillis(http.getResponseTimeout())));
+
+        // 连接池：空闲连接数 + keep-alive 时长
+        customizers.add(builder -> {
+            Integer maxIdle = Boolean.TRUE.equals(http.getPoolEnabled()) ? http.getMaxConnectionsPerHost() : 0;
+            builder.maxIdleConnections(maxIdle);
+            builder.keepAliveDuration(Duration.ofMillis(http.getMaxIdleTime()));
+        });
+
+        // 代理（Anthropic 无 setupSyncClient，代理经自定义器配置）
+        java.net.Proxy javaProxy = createJavaProxy(proxy);
+        if (javaProxy != null) {
+            customizers.add(builder -> builder.proxy(javaProxy));
+        }
+
+        // 代理认证
+        if (hasProxyAuth(proxy)) {
+            customizers.add(builder -> builder.proxyAuthenticator(
+                    com.anthropic.core.http.ProxyAuthenticator.basic(proxy.getUsername(), proxy.getPassword())));
+        }
+
+        // insecure SSL
+        if (proxy != null && Boolean.TRUE.equals(proxy.getInsecure())) {
+            customizers.add(builder -> applyInsecureSsl(builder));
+        }
+
+        // 调试日志
+        if (Boolean.TRUE.equals(http.getWiretap())) {
+            customizers.add(builder -> builder.interceptor(new LoggingInterceptor()));
+            log.warn("Wiretap (debug logging) is ENABLED for provider {}. " +
+                    "This may impact performance in production!", config.getId());
+        }
+
+        log.debug("Anthropic okhttp configured for provider {}: timeout={}ms, poolEnabled={}, maxConnectionsPerHost={}",
+                config.getId(), http.getResponseTimeout(), http.getPoolEnabled(), http.getMaxConnectionsPerHost());
+        return customizers;
     }
 
     /**
-     * 创建配置了代理、超时的 RestClient.Builder（用于非流式请求）
+     * 构建 java.net.Proxy（用于 okhttp 代理）
      */
-    private RestClient.Builder createConfiguredRestClientBuilder(ProviderConfig config) {
-        HttpClient httpClient = createConfiguredHttpClient(config);
-        ReactorClientHttpRequestFactory requestFactory = new ReactorClientHttpRequestFactory(httpClient);
-        return RestClient.builder()
-            .requestFactory(requestFactory);
+    private static java.net.Proxy createJavaProxy(ProxyConfig proxyConfig) {
+        if (proxyConfig == null || !Boolean.TRUE.equals(proxyConfig.getEnabled())
+                || proxyConfig.getHost() == null || proxyConfig.getPort() == null) {
+            return null;
+        }
+        Proxy.Type type = "socks".equalsIgnoreCase(proxyConfig.getProtocol())
+                ? Proxy.Type.SOCKS
+                : Proxy.Type.HTTP;
+        return new Proxy(type, new InetSocketAddress(proxyConfig.getHost(), proxyConfig.getPort()));
+    }
+
+    /**
+     * 代理是否配置了用户名密码认证
+     */
+    private static boolean hasProxyAuth(ProxyConfig proxyConfig) {
+        return proxyConfig != null
+                && proxyConfig.getUsername() != null && !proxyConfig.getUsername().isEmpty()
+                && proxyConfig.getPassword() != null && !proxyConfig.getPassword().isEmpty();
+    }
+
+    /**
+     * 配置 insecure SSL（信任所有证书，关闭主机名校验），仅用于开发/测试环境
+     */
+    private static void applyInsecureSsl(SpringAiOpenAiHttpClient.Builder builder) {
+        try {
+            TrustManager[] trustAll = new TrustManager[]{
+                    new X509TrustManager() {
+                        @Override
+                        public void checkClientTrusted(X509Certificate[] chain, String authType) {
+                        }
+
+                        @Override
+                        public void checkServerTrusted(X509Certificate[] chain, String authType) {
+                        }
+
+                        @Override
+                        public X509Certificate[] getAcceptedIssuers() {
+                            return new X509Certificate[0];
+                        }
+                    }};
+            SSLContext sslContext = SSLContext.getInstance("TLS");
+            sslContext.init(null, trustAll, new SecureRandom());
+            builder.sslSocketFactory(sslContext.getSocketFactory());
+            builder.trustManager((X509TrustManager) trustAll[0]);
+            builder.hostnameVerifier((hostname, session) -> true);
+        } catch (GeneralSecurityException e) {
+            throw new RuntimeException("Failed to configure insecure SSL", e);
+        }
+    }
+
+    /**
+     * 配置 insecure SSL（Anthropic 变体，builder 类型不同）
+     */
+    private static void applyInsecureSsl(SpringAiAnthropicHttpClient.Builder builder) {
+        try {
+            TrustManager[] trustAll = new TrustManager[]{
+                    new X509TrustManager() {
+                        @Override
+                        public void checkClientTrusted(X509Certificate[] chain, String authType) {
+                        }
+
+                        @Override
+                        public void checkServerTrusted(X509Certificate[] chain, String authType) {
+                        }
+
+                        @Override
+                        public X509Certificate[] getAcceptedIssuers() {
+                            return new X509Certificate[0];
+                        }
+                    }};
+            SSLContext sslContext = SSLContext.getInstance("TLS");
+            sslContext.init(null, trustAll, new SecureRandom());
+            builder.sslSocketFactory(sslContext.getSocketFactory());
+            builder.trustManager((X509TrustManager) trustAll[0]);
+            builder.hostnameVerifier((hostname, session) -> true);
+        } catch (GeneralSecurityException e) {
+            throw new RuntimeException("Failed to configure insecure SSL", e);
+        }
+    }
+
+    /**
+     * 解析实际使用的 baseUrl（折算 completionsPath）
+     *
+     * <p>官方 SDK 固定向 {baseUrl}/chat/completions 发请求。1.x 的 completionsPath 是
+     * baseUrl 之后到 /chat/completions 之间的路径段，这里将其折算进 baseUrl：
+     * 例如 baseUrl=https://api.deepseek.com, completionsPath=/v1/chat/completions
+     *  => 实际 baseUrl=https://api.deepseek.com/v1
+     */
+    private static String resolveBaseUrl(ProviderConfig config) {
+        String baseUrl = config.getBaseUrl();
+        String completionsPath = config.getCompletionsPath();
+        if (completionsPath == null || completionsPath.isBlank()) {
+            return baseUrl;
+        }
+        String path = completionsPath;
+        if (path.endsWith("/chat/completions")) {
+            path = path.substring(0, path.length() - "/chat/completions".length());
+        }
+        if (!path.endsWith("/") && !path.isEmpty()) {
+            path = path + "/";
+        }
+        String normalizedBase = baseUrl.endsWith("/")
+                ? baseUrl.substring(0, baseUrl.length() - 1)
+                : baseUrl;
+        return normalizedBase + path;
+    }
+
+    /**
+     * MultiValueMap -> Map（SDK 自定义头需要）
+     */
+    private static Map<String, String> toSingleValueMap(org.springframework.util.MultiValueMap<String, String> headers) {
+        return headers.toSingleValueMap();
+    }
+
+    /**
+     * okhttp 调试日志拦截器（对应原 Reactor Netty wiretap）
+     */
+    private static class LoggingInterceptor implements okhttp3.Interceptor {
+        @Override
+        public okhttp3.Response intercept(Chain chain) throws java.io.IOException {
+            okhttp3.Request request = chain.request();
+            long start = System.nanoTime();
+            okhttp3.Response response = chain.proceed(request);
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            log.warn("HTTP {} {} -> {} ({}ms)", request.method(), request.url(), response.code(), elapsedMs);
+            return response;
+        }
     }
 
     /**

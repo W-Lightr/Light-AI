@@ -14,9 +14,8 @@
         <revision>1.0.2</revision>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <flatten-maven-plugin.version>1.6.0</flatten-maven-plugin.version>
-        <spring-boot.version>3.5.7</spring-boot.version>
-        <spring-ai.version>1.1.4</spring-ai.version>
-        <mcp.version>0.17.0</mcp.version>
+        <spring-boot.version>4.0.7</spring-boot.version>
+        <spring-ai.version>2.0.0</spring-ai.version>
         <lombok.version>1.18.42</lombok.version>
     </properties>
     <dependencyManagement>
@@ -38,14 +37,8 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!--MCP依赖-->
-            <dependency>
-                <groupId>io.modelcontextprotocol.sdk</groupId>
-                <artifactId>mcp-bom</artifactId>
-                <version>${mcp.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
+            <!-- MCP transport 在 2.0 迁入 org.springframework.ai 组，版本由 spring-ai-bom 管理
+                 （MCP Java SDK 2.0.0 亦由 spring-ai-bom 管理，mcp-bom 导入不再需要） -->
             <!--项目模块-->
             <dependency>
                 <groupId>cn.lightr.ai</groupId>
@@ -94,11 +87,6 @@
             </dependency>
             <dependency>
                 <groupId>org.springframework.ai</groupId>
-                <artifactId>spring-ai-zhipuai</artifactId>
-                <version>${spring-ai.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.springframework.ai</groupId>
                 <artifactId>spring-ai-anthropic</artifactId>
                 <version>${spring-ai.version}</version>
             </dependency>
@@ -115,9 +103,9 @@
                 <version>${spring-ai.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.modelcontextprotocol.sdk</groupId>
+                <groupId>org.springframework.ai</groupId>
                 <artifactId>mcp-spring-webflux</artifactId>
-                <version>${mcp.version}</version>
+                <version>${spring-ai.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

@@ -39,7 +39,7 @@
             <artifactId>spring-ai-mcp-annotations</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <groupId>org.springframework.ai</groupId>
             <artifactId>mcp-spring-webflux</artifactId>
         </dependency>
     </dependencies>

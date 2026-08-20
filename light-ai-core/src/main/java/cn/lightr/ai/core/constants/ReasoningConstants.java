@@ -122,17 +122,6 @@ public class ReasoningConstants {
     }
 
     /**
-     * 智谱 AI 思考参数
-     * 预留给未来扩展
-     */
-    public static class ZhiPu {
-        /**
-         * 思考深度参数名（如果有）
-         */
-        public static final String THINKING_DEPTH = "thinking_depth";
-    }
-
-    /**
      * 通用思考参数
      */
     public static class Common {
