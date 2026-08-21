@@ -20,7 +20,7 @@
 <dependency>
     <groupId>cn.lightr</groupId>
     <artifactId>light-ai-spring-boot-starter</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 
@@ -109,7 +109,7 @@ lightr:
 | 字段 | 必填 | 说明 |
 |------|------|------|
 | `id` | ✅ | Provider 唯一标识 |
-| `type` | ✅ | Provider 类型（openai, zhipu等） |
+| `type` | ✅ | Provider 类型（openai, anthropic） |
 | `baseUrl` | ✅ | API 基础 URL |
 | `apiKey` | ✅ | API 密钥 |
 | `model` | ✅ | 默认模型 |
@@ -121,7 +121,6 @@ lightr:
 
 ### 已支持
 - ✅ OpenAI (GPT-4, GPT-3.5)
-- ✅ 智谱 AI (GLM-4)
 - ✅ Anthropic (Claude)
 - ✅ 任何 OpenAI 兼容的 API
 
@@ -235,8 +234,7 @@ ai-providers.json
 {
   "providers": [
     { "id": "openai", ... },
-    { "id": "zhipu", ... },
-    { "id": "claude", ... }
+    { "id": "anthropic", ... }
   ]
 }
 ```
@@ -248,8 +246,8 @@ ai-providers.json
 // 使用 OpenAI
 request.setProviderId("openai");
 
-// 切换到智谱 AI
-request.setProviderId("zhipu");
+// 切换到 Anthropic
+request.setProviderId("anthropic");
 ```
 
 ## 错误处理
@@ -303,7 +301,7 @@ public Mono<String> chatWithFallback(String message) {
             .map(ChatMessage::getContent)
             .onErrorResume(e -> {
                 // 尝试备用 Provider
-                return aiClient.chat(createRequest("zhipu", message))
+                return aiClient.chat(createRequest("anthropic", message))
                         .map(ChatMessage::getContent);
             })
             .onErrorResume(e -> {
@@ -317,9 +315,10 @@ public Mono<String> chatWithFallback(String message) {
 
 ## 技术栈
 
-- Spring Boot 3.x
-- Spring AI 1.1.0
+- Spring Boot 4.0.x
+- Spring AI 2.0.0
+- MCP SDK 2.0.0
 - Reactor (响应式编程)
-- Jackson (JSON处理)
+- Jackson 3 (JSON处理)
 - Lombok
 

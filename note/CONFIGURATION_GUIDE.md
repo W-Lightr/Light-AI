@@ -95,7 +95,7 @@ lightr.ai.config.auto-init=true
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `id` | String | ✅ | Provider唯一标识符 |
-| `type` | String | ✅ | Provider类型（openai, zhipu, anthropic等） |
+| `type` | String | ✅ | Provider类型（openai, anthropic） |
 | `name` | String | ❌ | 显示名称 |
 | `baseUrl` | String | ✅ | API基础URL |
 | `apiKey` | String | ✅ | API密钥 |
@@ -125,18 +125,7 @@ lightr.ai.config.auto-init=true
 }
 ```
 
-#### 智谱AI (ZhiPu)
-```json
-{
-  "id": "zhipu",
-  "type": "zhipu",
-  "name": "智谱AI",
-  "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
-  "apiKey": "your-api-key",
-  "model": "glm-4",
-  "engineType": "spring-ai"
-}
-```
+> **注意**：自 2.0.0 起，智谱 AI（zhipu）支持已移除，仅支持 OpenAI 与 Anthropic。
 
 #### Anthropic Claude
 ```json

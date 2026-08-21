@@ -11,7 +11,7 @@
     <description>基础 bom 文件，管理整个项目的依赖版本</description>
 
     <properties>
-        <revision>1.0.2</revision>
+        <revision>2.0.0</revision>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <flatten-maven-plugin.version>1.6.0</flatten-maven-plugin.version>
         <spring-boot.version>4.0.7</spring-boot.version>
