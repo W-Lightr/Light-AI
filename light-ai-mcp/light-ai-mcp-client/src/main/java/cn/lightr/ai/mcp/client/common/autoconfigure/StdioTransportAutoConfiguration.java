@@ -22,11 +22,11 @@ import java.util.Map;
 
 import cn.lightr.ai.mcp.client.common.autoconfigure.properties.McpClientCommonProperties;
 import cn.lightr.ai.mcp.client.common.autoconfigure.properties.McpStdioClientProperties;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.client.transport.ServerParameters;
 import io.modelcontextprotocol.client.transport.StdioClientTransport;
-import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -78,7 +78,7 @@ public class StdioTransportAutoConfiguration {
 
 		for (Map.Entry<String, ServerParameters> serverParameters : stdioProperties.toServerParameters().entrySet()) {
 			var transport = new StdioClientTransport(serverParameters.getValue(),
-					new JacksonMcpJsonMapper(new ObjectMapper()));
+					new JacksonMcpJsonMapper(new JsonMapper()));
 			stdioTransports.add(new cn.lightr.ai.mcp.client.common.autoconfigure.NamedClientMcpTransport(serverParameters.getKey(), transport));
 
 		}

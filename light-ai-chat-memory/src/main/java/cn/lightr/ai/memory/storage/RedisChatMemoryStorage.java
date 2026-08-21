@@ -14,6 +14,7 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -77,7 +78,10 @@ public class RedisChatMemoryStorage implements ChatMemoryStorage {
         return getMessageRecords(conversationId)
             .map(records -> records.stream()
                 .map(record -> {
-                    MessageType messageType = MessageType.fromValue(record.getType());
+                    MessageType messageType = Arrays.stream(MessageType.values())
+                        .filter(t -> t.getValue().equals(record.getType()))
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("Unknown message type: " + record.getType()));
                     return switch (messageType) {
                         case USER -> new UserMessage(record.getContent());
                         case ASSISTANT -> new AssistantMessage(record.getContent());

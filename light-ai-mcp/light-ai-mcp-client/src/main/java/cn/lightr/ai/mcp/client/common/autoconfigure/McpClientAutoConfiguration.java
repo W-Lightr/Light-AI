@@ -31,8 +31,7 @@ import org.springframework.ai.mcp.annotation.spring.ClientMcpSyncHandlersRegistr
 import cn.lightr.ai.mcp.client.common.autoconfigure.configurer.McpAsyncClientConfigurer;
 import cn.lightr.ai.mcp.client.common.service.McpServerInfoService;
 import cn.lightr.ai.mcp.client.common.service.McpServerManager;
-import org.springframework.ai.mcp.customizer.McpAsyncClientCustomizer;
-import org.springframework.ai.mcp.customizer.McpSyncClientCustomizer;
+import org.springframework.ai.mcp.customizer.McpClientCustomizer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -87,8 +86,7 @@ import org.springframework.util.CollectionUtils;
  * </ul>
  * <li>Customization Options:
  * <ul>
- * <li>Extensible through {@link McpSyncClientCustomizer} and
- * {@link McpAsyncClientCustomizer}
+ * <li>Extensible through {@link McpClientCustomizer}
  * <li>Configurable timeouts and client information
  * <li>Support for custom transport implementations
  * </ul>
@@ -97,8 +95,7 @@ import org.springframework.util.CollectionUtils;
  * @see McpSyncClient
  * @see McpAsyncClient
  * @see McpClientCommonProperties
- * @see McpSyncClientCustomizer
- * @see McpAsyncClientCustomizer
+ * @see McpClientCustomizer
  * @see StdioTransportAutoConfiguration
  */
 @AutoConfiguration(afterName = {
@@ -223,7 +220,7 @@ public class McpClientAutoConfiguration {
 	 * Creates the default {@link McpSyncClientConfigurer} if none is provided.
 	 *
 	 * <p>
-	 * This configurer aggregates all available {@link McpSyncClientCustomizer} instances
+	 * This configurer aggregates all available {@link McpClientCustomizer} instances
 	 * to allow for customization of MCP sync client creation.
 	 * @param customizerProvider provider of MCP sync client customizers
 	 * @return the configured MCP sync client configurer
@@ -232,7 +229,8 @@ public class McpClientAutoConfiguration {
 	@ConditionalOnMissingBean
 	@ConditionalOnProperty(prefix = McpClientCommonProperties.CONFIG_PREFIX, name = "type", havingValue = "SYNC",
 			matchIfMissing = true)
-	McpSyncClientConfigurer mcpSyncClientConfigurer(ObjectProvider<McpSyncClientCustomizer> customizerProvider) {
+	McpSyncClientConfigurer mcpSyncClientConfigurer(
+			ObjectProvider<McpClientCustomizer<McpClient.SyncSpec>> customizerProvider) {
 		return new McpSyncClientConfigurer(customizerProvider.orderedStream().toList());
 	}
 
@@ -304,7 +302,8 @@ public class McpClientAutoConfiguration {
 	@Bean
 	@ConditionalOnMissingBean
 	@ConditionalOnProperty(prefix = McpClientCommonProperties.CONFIG_PREFIX, name = "type", havingValue = "ASYNC")
-	McpAsyncClientConfigurer mcpAsyncClientConfigurer(ObjectProvider<McpAsyncClientCustomizer> customizerProvider) {
+	McpAsyncClientConfigurer mcpAsyncClientConfigurer(
+			ObjectProvider<McpClientCustomizer<McpClient.AsyncSpec>> customizerProvider) {
 		return new McpAsyncClientConfigurer(customizerProvider.orderedStream().toList());
 	}
 

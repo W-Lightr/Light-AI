@@ -24,15 +24,15 @@ import cn.lightr.ai.mcp.client.common.autoconfigure.NamedClientMcpTransport;
 import cn.lightr.ai.mcp.client.common.autoconfigure.configurer.McpAsyncClientConfigurer;
 import cn.lightr.ai.mcp.client.common.autoconfigure.configurer.McpSyncClientConfigurer;
 import cn.lightr.ai.mcp.client.common.autoconfigure.properties.McpClientCommonProperties;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.client.McpAsyncClient;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.ServerParameters;
 import io.modelcontextprotocol.client.transport.StdioClientTransport;
-import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpClientTransport;
 import io.modelcontextprotocol.spec.McpSchema;
+import tools.jackson.databind.json.JsonMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.mcp.annotation.spring.ClientMcpAsyncHandlersRegistry;
@@ -212,7 +212,7 @@ public class McpServerManager {
 		// 创建 transport 工厂，每次调用都会创建新的 transport 实例
 		TransportFactory factory = () -> new StdioClientTransport(
 				params,
-				new JacksonMcpJsonMapper(new ObjectMapper())
+				new JacksonMcpJsonMapper(new JsonMapper())
 		);
 
 		return addServerBoolean(serverName, factory);
@@ -237,7 +237,7 @@ public class McpServerManager {
 		TransportFactory factory = () -> {
 			try {
 				// 使用反射创建 WebFluxSseClientTransport
-				Class<?> transportClass = Class.forName("io.modelcontextprotocol.client.transport.WebFluxSseClientTransport");
+				Class<?> builderClass = Class.forName("org.springframework.ai.mcp.client.webflux.transport.WebFluxSseClientTransport$Builder");
 				Class<?> webClientBuilderClass = Class.forName("org.springframework.web.reactive.function.client.WebClient$Builder");
 
 				// 创建 WebClient.Builder
@@ -249,9 +249,9 @@ public class McpServerManager {
 				java.lang.reflect.Method baseUrlMethod = webClientBuilderClass.getMethod("baseUrl", String.class);
 				webClientBuilder = baseUrlMethod.invoke(webClientBuilder, baseUrl);
 
-				// 创建 transport builder
-				java.lang.reflect.Method transportBuilderMethod = transportClass.getMethod("builder", webClientBuilderClass);
-				Object transportBuilder = transportBuilderMethod.invoke(null, webClientBuilder);
+				// 创建 transport builder（WebFluxSseClientTransport.Builder 为构造器创建）
+				java.lang.reflect.Constructor<?> transportBuilderCtor = builderClass.getConstructor(webClientBuilderClass);
+				Object transportBuilder = transportBuilderCtor.newInstance(webClientBuilder);
 
 				// 设置 SSE 端点
 				java.lang.reflect.Method sseEndpointMethod = transportBuilder.getClass().getMethod("sseEndpoint", String.class);
@@ -260,7 +260,7 @@ public class McpServerManager {
 				// 设置 JSON mapper
 				java.lang.reflect.Method jsonMapperMethod = transportBuilder.getClass().getMethod("jsonMapper",
 						Class.forName("io.modelcontextprotocol.json.McpJsonMapper"));
-				transportBuilder = jsonMapperMethod.invoke(transportBuilder, new JacksonMcpJsonMapper(new ObjectMapper()));
+				transportBuilder = jsonMapperMethod.invoke(transportBuilder, new JacksonMcpJsonMapper(new JsonMapper()));
 
 				// 构建 transport
 				java.lang.reflect.Method buildMethod = transportBuilder.getClass().getMethod("build");
@@ -293,7 +293,7 @@ public class McpServerManager {
 		TransportFactory factory = () -> {
 			try {
 				// 使用反射创建 WebClientStreamableHttpTransport
-				Class<?> transportClass = Class.forName("io.modelcontextprotocol.client.transport.WebClientStreamableHttpTransport");
+				Class<?> transportClass = Class.forName("org.springframework.ai.mcp.client.webflux.transport.WebClientStreamableHttpTransport");
 				Class<?> webClientBuilderClass = Class.forName("org.springframework.web.reactive.function.client.WebClient$Builder");
 
 				// 创建 WebClient.Builder
@@ -316,7 +316,7 @@ public class McpServerManager {
 				// 设置 JSON mapper
 				java.lang.reflect.Method jsonMapperMethod = transportBuilder.getClass().getMethod("jsonMapper",
 						Class.forName("io.modelcontextprotocol.json.McpJsonMapper"));
-				transportBuilder = jsonMapperMethod.invoke(transportBuilder, new JacksonMcpJsonMapper(new ObjectMapper()));
+				transportBuilder = jsonMapperMethod.invoke(transportBuilder, new JacksonMcpJsonMapper(new JsonMapper()));
 
 				// 构建 transport
 				java.lang.reflect.Method buildMethod = transportBuilder.getClass().getMethod("build");

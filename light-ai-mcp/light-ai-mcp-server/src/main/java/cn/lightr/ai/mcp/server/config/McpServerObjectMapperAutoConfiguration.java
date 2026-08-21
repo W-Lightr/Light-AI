@@ -1,10 +1,9 @@
 package cn.lightr.ai.mcp.server.config;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springframework.ai.util.JacksonUtils;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -42,15 +41,15 @@ public class McpServerObjectMapperAutoConfiguration {
      * @return 配置好的 ObjectMapper 实例
      */
     @Bean(name = "mcpServerObjectMapper", defaultCandidate = false)
-    public ObjectMapper mcpServerObjectMapper() {
+    public JsonMapper mcpServerObjectMapper() {
         return JsonMapper.builder()
                 // 反序列化配置
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .enable(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT)
                 // 序列化配置
                 .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
-                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .serializationInclusion(JsonInclude.Include.NON_NULL)
+                // Jackson 3 默认以 ISO-8601 字符串序列化日期，无需配置 WRITE_DATES_AS_TIMESTAMPS
+                .changeDefaultPropertyInclusion(v -> v.withValueInclusion(JsonInclude.Include.NON_NULL))
                 // 注册标准 Jackson 模块（Jdk8, JavaTime, ParameterNames, Kotlin）
                 .addModules(JacksonUtils.instantiateAvailableModules())
                 .build();

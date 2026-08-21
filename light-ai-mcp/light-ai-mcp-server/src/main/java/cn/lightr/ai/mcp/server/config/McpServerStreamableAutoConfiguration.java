@@ -1,9 +1,9 @@
 package cn.lightr.ai.mcp.server.config;
 
 import cn.lightr.ai.mcp.server.properties.McpServerProperties;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
-import io.modelcontextprotocol.server.transport.WebMvcStreamableServerTransportProvider;
+import tools.jackson.databind.json.JsonMapper;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
+import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import io.modelcontextprotocol.spec.McpServerTransportProviderBase;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -33,7 +33,7 @@ public class McpServerStreamableAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(McpServerTransportProviderBase.class)
     public WebMvcStreamableServerTransportProvider webMvcStreamableServerTransportProvider(
-            @Qualifier("mcpServerObjectMapper") ObjectMapper objectMapper,
+            @Qualifier("mcpServerObjectMapper") JsonMapper objectMapper,
             McpServerProperties properties) {
 
         McpServerProperties.StreamableHttpProperties streamable = properties.getStreamableHttp();

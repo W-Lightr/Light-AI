@@ -25,9 +25,9 @@ import cn.lightr.ai.mcp.client.common.autoconfigure.NamedClientMcpTransport;
 import cn.lightr.ai.mcp.client.common.autoconfigure.PropertiesMcpSseClientConnectionDetails;
 import cn.lightr.ai.mcp.client.common.autoconfigure.properties.McpClientCommonProperties;
 import cn.lightr.ai.mcp.client.common.autoconfigure.properties.McpSseClientProperties;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.modelcontextprotocol.client.transport.WebFluxSseClientTransport;
-import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
+import org.springframework.ai.mcp.client.webflux.transport.WebFluxSseClientTransport;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -50,7 +50,7 @@ import org.springframework.web.reactive.function.client.WebClient;
  * <ul>
  * <li>Creates WebFlux-based SSE transports for configured MCP server connections
  * <li>Configures WebClient.Builder for HTTP client operations
- * <li>Sets up ObjectMapper for JSON serialization/deserialization
+ * <li>Sets up JsonMapper (Jackson 3) for JSON serialization/deserialization
  * <li>Supports multiple named server connections with different base URLs
  * </ul>
  *
@@ -81,25 +81,25 @@ public class SseWebFluxTransportAutoConfiguration {
 	 * </ul>
 	 * @param connectionDetails the SSE client properties containing server configurations
 	 * @param webClientBuilderProvider the provider for WebClient.Builder
-	 * @param objectMapperProvider the provider for ObjectMapper or a new instance if not
+	 * @param objectMapperProvider the provider for JsonMapper or a new instance if not
 	 * available
 	 * @return list of named MCP transports
 	 */
 	@Bean
 	public List<NamedClientMcpTransport> sseWebFluxClientTransports(McpSseClientConnectionDetails connectionDetails,
 																	ObjectProvider<WebClient.Builder> webClientBuilderProvider,
-																	ObjectProvider<ObjectMapper> objectMapperProvider) {
+																	ObjectProvider<JsonMapper> objectMapperProvider) {
 
 		List<NamedClientMcpTransport> sseTransports = new ArrayList<>();
 
 		var webClientBuilderTemplate = webClientBuilderProvider.getIfAvailable(WebClient::builder);
-		var objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
+		var objectMapper = objectMapperProvider.getIfAvailable(JsonMapper::new);
 
 		for (Map.Entry<String, McpSseClientProperties.SseParameters> serverParameters : connectionDetails.getConnections().entrySet()) {
 			var webClientBuilder = webClientBuilderTemplate.clone().baseUrl(serverParameters.getValue().url());
 			String sseEndpoint = serverParameters.getValue().sseEndpoint() != null
 					? serverParameters.getValue().sseEndpoint() : "/sse";
-			var transport = WebFluxSseClientTransport.builder(webClientBuilder)
+			var transport = new WebFluxSseClientTransport.Builder(webClientBuilder)
 				.sseEndpoint(sseEndpoint)
 				.jsonMapper(new JacksonMcpJsonMapper(objectMapper))
 				.build();

@@ -1,9 +1,9 @@
 package cn.lightr.ai.mcp.server.config;
 
 import cn.lightr.ai.mcp.server.properties.McpServerProperties;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
-import io.modelcontextprotocol.server.transport.WebMvcStatelessServerTransport;
+import tools.jackson.databind.json.JsonMapper;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
+import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStatelessServerTransport;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpStatelessServerTransport;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -35,7 +35,7 @@ public class McpServerStatelessAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(McpStatelessServerTransport.class)
     public WebMvcStatelessServerTransport webMvcStatelessServerTransport(
-            @Qualifier("mcpServerObjectMapper") ObjectMapper objectMapper,
+            @Qualifier("mcpServerObjectMapper") JsonMapper objectMapper,
             McpServerProperties properties) {
 
         return WebMvcStatelessServerTransport.builder()

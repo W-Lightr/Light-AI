@@ -23,9 +23,9 @@ import java.util.Map;
 import cn.lightr.ai.mcp.client.common.autoconfigure.NamedClientMcpTransport;
 import cn.lightr.ai.mcp.client.common.autoconfigure.properties.McpClientCommonProperties;
 import cn.lightr.ai.mcp.client.common.autoconfigure.properties.McpStreamableHttpClientProperties;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.modelcontextprotocol.client.transport.WebClientStreamableHttpTransport;
-import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
+import org.springframework.ai.mcp.client.webflux.transport.WebClientStreamableHttpTransport;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -49,7 +49,7 @@ import org.springframework.web.reactive.function.client.WebClient;
  * <li>Creates WebFlux-based Streamable HTTP transports for configured MCP server
  * connections
  * <li>Configures WebClient.Builder for HTTP client operations
- * <li>Sets up ObjectMapper for JSON serialization/deserialization
+ * <li>Sets up JsonMapper (Jackson 3) for JSON serialization/deserialization
  * <li>Supports multiple named server connections with different base URLs
  * </ul>
  *
@@ -76,7 +76,7 @@ public class StreamableHttpWebFluxTransportAutoConfiguration {
 	 * @param streamableProperties the Streamable HTTP client properties containing server
 	 * configurations
 	 * @param webClientBuilderProvider the provider for WebClient.Builder
-	 * @param objectMapperProvider the provider for ObjectMapper or a new instance if not
+	 * @param objectMapperProvider the provider for JsonMapper or a new instance if not
 	 * available
 	 * @return list of named MCP transports
 	 */
@@ -84,12 +84,12 @@ public class StreamableHttpWebFluxTransportAutoConfiguration {
 	public List<NamedClientMcpTransport> streamableHttpWebFluxClientTransports(
 			McpStreamableHttpClientProperties streamableProperties,
 			ObjectProvider<WebClient.Builder> webClientBuilderProvider,
-			ObjectProvider<ObjectMapper> objectMapperProvider) {
+			ObjectProvider<JsonMapper> objectMapperProvider) {
 
 		List<NamedClientMcpTransport> streamableHttpTransports = new ArrayList<>();
 
 		var webClientBuilderTemplate = webClientBuilderProvider.getIfAvailable(WebClient::builder);
-		var objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
+		var objectMapper = objectMapperProvider.getIfAvailable(JsonMapper::new);
 
 		for (Map.Entry<String, McpStreamableHttpClientProperties.ConnectionParameters> serverParameters : streamableProperties.getConnections()
 			.entrySet()) {

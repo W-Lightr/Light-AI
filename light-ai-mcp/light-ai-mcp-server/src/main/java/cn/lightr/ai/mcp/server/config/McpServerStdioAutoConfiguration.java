@@ -1,8 +1,8 @@
 package cn.lightr.ai.mcp.server.config;
 
 import cn.lightr.ai.mcp.server.properties.McpServerProperties;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
+import tools.jackson.databind.json.JsonMapper;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import io.modelcontextprotocol.spec.McpServerTransportProviderBase;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -40,7 +40,7 @@ public class McpServerStdioAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(McpServerTransportProviderBase.class)
     public StdioServerTransportProvider stdioServerTransportProvider(
-            @Qualifier("mcpServerObjectMapper") ObjectMapper objectMapper) {
+            @Qualifier("mcpServerObjectMapper") JsonMapper objectMapper) {
         return new StdioServerTransportProvider(new JacksonMcpJsonMapper(objectMapper));
     }
 

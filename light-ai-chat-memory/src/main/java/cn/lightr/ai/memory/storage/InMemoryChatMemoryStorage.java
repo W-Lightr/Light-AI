@@ -10,6 +10,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -54,7 +55,10 @@ public class InMemoryChatMemoryStorage implements ChatMemoryStorage {
             .map(records -> {
                 List<Message> messages = new ArrayList<>();
                 for (ChatMessageRecord record : records) {
-                    MessageType messageType = MessageType.fromValue(record.getType());
+                    MessageType messageType = Arrays.stream(MessageType.values())
+                        .filter(t -> t.getValue().equals(record.getType()))
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("Unknown message type: " + record.getType()));
                     Message msg = switch (messageType) {
                         case USER -> new UserMessage(record.getContent());
                         case ASSISTANT -> new AssistantMessage(record.getContent());

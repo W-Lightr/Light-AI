@@ -20,13 +20,13 @@ import java.util.List;
 
 import io.modelcontextprotocol.client.McpClient;
 
-import org.springframework.ai.mcp.customizer.McpSyncClientCustomizer;
+import org.springframework.ai.mcp.customizer.McpClientCustomizer;
 
 /**
  * Configurer class for customizing MCP synchronous clients.
  *
  * <p>
- * This class manages a collection of {@link McpSyncClientCustomizer} instances that can
+ * This class manages a collection of {@link McpClientCustomizer} instances that can
  * be applied to customize the configuration of MCP synchronous clients during their
  * creation.
  *
@@ -34,14 +34,14 @@ import org.springframework.ai.mcp.customizer.McpSyncClientCustomizer;
  * The configurer applies customizations in the order they are registered, allowing for
  * sequential modifications to the client specifications.
  *
- * @see McpSyncClientCustomizer
+ * @see McpClientCustomizer
  * @see McpClient.SyncSpec
  */
 public class McpSyncClientConfigurer {
 
-	private List<McpSyncClientCustomizer> customizers;
+	private List<McpClientCustomizer<McpClient.SyncSpec>> customizers;
 
-	public McpSyncClientConfigurer(List<McpSyncClientCustomizer> customizers) {
+	public McpSyncClientConfigurer(List<McpClientCustomizer<McpClient.SyncSpec>> customizers) {
 		this.customizers = customizers;
 	}
 
@@ -67,7 +67,7 @@ public class McpSyncClientConfigurer {
 	 */
 	private void applyCustomizers(String name, McpClient.SyncSpec spec) {
 		if (this.customizers != null) {
-			for (McpSyncClientCustomizer customizer : this.customizers) {
+			for (McpClientCustomizer<McpClient.SyncSpec> customizer : this.customizers) {
 				customizer.customize(name, spec);
 			}
 		}
