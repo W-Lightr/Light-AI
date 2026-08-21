@@ -18,11 +18,13 @@
 
 ```xml
 <dependency>
-    <groupId>cn.lightr</groupId>
-    <artifactId>light-ai-spring-boot-starter</artifactId>
+    <groupId>cn.lightr.ai</groupId>
+    <artifactId>light-ai-core</artifactId>
     <version>2.0.0</version>
 </dependency>
 ```
+
+> 可选模块：`light-ai-mcp-client` / `light-ai-mcp-server`（MCP）、`light-ai-chat-memory`（对话记忆）、`light-ai-agent`（Agent）。
 
 ### 2. 创建配置文件
 

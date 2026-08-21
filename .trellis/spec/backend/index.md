@@ -19,7 +19,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [Error Handling](./error-handling.md) | Result objects, state-based errors | ✅ Filled |
 | [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | ✅ Filled |
 | [Logging Guidelines](./logging-guidelines.md) | SLF4J with @Slf4j, log levels | ✅ Filled |
-| [Spring AI 2.0 Migration](./spring-ai-2-0-migration.md) | Version baseline, breaking-change contracts (MessageType/MCP/Jackson 3) | ✅ Filled |
+| [Spring AI 2.0 Migration](./spring-ai-2-0-migration.md) | Version baseline, breaking-change contracts (MessageType/MCP/Jackson 3, tool execution model, ObjectMapper fallback) | ✅ Filled |
 
 ---
 

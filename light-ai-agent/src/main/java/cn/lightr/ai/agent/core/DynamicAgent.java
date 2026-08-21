@@ -54,7 +54,7 @@ public class DynamicAgent extends ReActAgent {
     private static final int REPEATED_RESULT_THRESHOLD = 3;
 
     protected final String agentDescription;
-    protected final String nextStepPrompt;
+    protected String nextStepPrompt;
     protected final List<String> availableToolKeys;
 
     protected ToolCallbackProvider toolCallbackProvider;
@@ -323,7 +323,19 @@ public class DynamicAgent extends ReActAgent {
      * @param agentRequest Agent request/task
      */
     protected void initializeExecutionRecord(String agentRequest) {
+        // CRITICAL: 将用户请求写入 nextStepPrompt，使其成为发往 LLM 的 UserMessage（getNextStepWithEnvMessage）
+        // runWithRecording(agentRequest) 的调用方希望 agent 围绕该任务文本执行，
+        // 否则 getNextStepWithEnvMessage() 将返回 builder 默认占位符 "Please continue with the task."
+        if (agentRequest != null && !agentRequest.isEmpty()) {
+            this.nextStepPrompt = agentRequest;
+        }
         if (recorder != null) {
+            // 独立 agent（无 plan 上下文）时 planId 未被赋值，
+            // 迟延生成 UUID 以支撑 recorder 与会话历史连续性（effectiveSessionId fallback）
+            if (currentPlanId == null) {
+                currentPlanId = java.util.UUID.randomUUID().toString();
+                log.debug("Initialized planId for standalone agent {}: {}", name, currentPlanId);
+            }
             // First, ensure PlanExecutionRecord exists (for polling API)
             PlanExecutionRecord planRecord = recorder.getPlanExecutionRecord(currentPlanId);
             if (planRecord == null) {

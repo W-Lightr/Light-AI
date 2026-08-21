@@ -6,6 +6,7 @@ import cn.lightr.ai.core.engine.EngineChatRequest;
 import cn.lightr.ai.core.message.ChatMessage;
 import cn.lightr.ai.core.message.StreamChunk;
 import cn.lightr.ai.core.message.TokenUsage;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -15,6 +16,11 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.DefaultToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.execution.DefaultToolExecutionExceptionProcessor;
+import org.springframework.ai.tool.resolution.StaticToolCallbackResolver;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -31,6 +37,11 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 public class SpringAIEngine implements AIEngine {
+
+    /**
+     * 工具执行最大循环次数，防止模型反复请求工具导致死循环
+     */
+    private static final int MAX_TOOL_ITERATIONS = 10;
 
     private final String name;
     private final ChatModel chatModel;
@@ -53,6 +64,24 @@ public class SpringAIEngine implements AIEngine {
         return "spring-ai";
     }
 
+    /**
+     * 构建独立工具管理器。
+     *
+     * <p>Spring AI 2.0 中 {@link ChatModel} 不再负责工具执行，
+     * 需通过独立的 {@link DefaultToolCallingManager} 手动执行工具循环。
+     * 工具列表来自请求中的 ToolCallbacks（已被 ChatOptionsBuilder 写入 runtimeOptions），
+     * 解析器只做名字匹配转发，不替代选项中的工具注入。</p>
+     */
+    private DefaultToolCallingManager buildToolCallingManager(List<ToolCallback> toolCallbacks) {
+        StaticToolCallbackResolver resolver = new StaticToolCallbackResolver(toolCallbacks);
+        DefaultToolExecutionExceptionProcessor exceptionProcessor = new DefaultToolExecutionExceptionProcessor(true);
+        DefaultToolCallingManager.Builder builder = DefaultToolCallingManager.builder()
+                .observationRegistry(ObservationRegistry.NOOP)
+                .toolCallbackResolver(resolver)
+                .toolExecutionExceptionProcessor(exceptionProcessor);
+        return builder.build();
+    }
+
     @Override
     public Mono<ChatMessage> chat(EngineChatRequest request) {
         return Mono.defer(() -> {
@@ -66,9 +95,26 @@ public class SpringAIEngine implements AIEngine {
                 // 创建Prompt
                 Prompt prompt = new Prompt(messages, runtimeOptions);
 
-                // 直接调用ChatModel
-                return Mono.fromCallable(() -> chatModel.call(prompt))
-                    .map(response -> convertToChatMessage(response, request));
+                ChatResponse response = chatModel.call(prompt);
+
+                // 工具循环：仅当请求显式启用 internalToolExecutionEnabled 且模型返回工具调用时执行
+                if (Boolean.TRUE.equals(request.getInternalToolExecutionEnabled())
+                        && response.hasToolCalls()) {
+                    DefaultToolCallingManager toolCallingManager = buildToolCallingManager(request.getToolCallbacks());
+                    int iteration = 0;
+                    while (response.hasToolCalls() && iteration < MAX_TOOL_ITERATIONS) {
+                        iteration++;
+                        log.debug("[SpringAI] 工具轮次 {}: 执行 {} 个工具调用", iteration, response.getResult().getOutput().getToolCalls().size());
+                        ToolExecutionResult executionResult = toolCallingManager.executeToolCalls(prompt, response);
+                        prompt = new Prompt(executionResult.conversationHistory(), runtimeOptions);
+                        response = chatModel.call(prompt);
+                    }
+                    if (response.hasToolCalls()) {
+                        log.warn("[SpringAI] 工具执行达到最大迭代次数 {}，返回最后一次模型响应", MAX_TOOL_ITERATIONS);
+                    }
+                }
+
+                return Mono.just(convertToChatMessage(response, request));
 
             } catch (Exception e) {
                 log.error("Spring AI chat error", e);
@@ -276,6 +322,20 @@ public class SpringAIEngine implements AIEngine {
     private Message convertMessage(cn.lightr.ai.core.message.ReqMessage msg) {
         switch (msg.getRole()) {
             case ASSISTANT:
+                // 保留工具调用（手动工具循环回填的 assistant tool-call 消息）
+                if (msg.getToolCalls() != null && !msg.getToolCalls().isEmpty()) {
+                    List<AssistantMessage.ToolCall> toolCalls = msg.getToolCalls().stream()
+                        .map(tc -> new AssistantMessage.ToolCall(
+                            tc.getId(),
+                            tc.getType() != null ? tc.getType() : "function",
+                            tc.getFunction() != null ? tc.getFunction().getName() : null,
+                            tc.getFunction() != null ? tc.getFunction().getArguments() : null))
+                        .collect(Collectors.toList());
+                    return AssistantMessage.builder()
+                        .content(msg.getContent())
+                        .toolCalls(toolCalls)
+                        .build();
+                }
                 return new AssistantMessage(msg.getContent());
             case SYSTEM:
                 return new SystemMessage(msg.getContent());

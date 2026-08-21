@@ -67,6 +67,42 @@ Server (webmvc): `WebMvcSseServerTransportProvider`, `WebMvcStreamableServerTran
 - `@JsonInclude` does NOT exist in Jackson 3 — keep Jackson 2 `com.fasterxml.jackson.annotation.JsonInclude`; `changeDefaultPropertyInclusion(v -> v.withValueInclusion(JsonInclude.Include.NON_NULL))` accepts Jackson 2's `Value`.
 - `chat-memory` storage keeps its own Jackson 2 `ObjectMapper` — unrelated to the MCP JSON layer, leave as-is.
 
+### 3.6 Tool execution model (ChatOptions vs ChatRequest)
+
+- **Spring AI 2.0 removed `internalToolExecutionEnabled` from `ChatOptions`**; `ChatModel` no longer internally executes tools in the legacy 1.x sense (tool execution is delegated to a `ToolCallingManager`).
+- light-ai keeps its **own** `internalToolExecutionEnabled` flag on `ChatRequest` / `EngineChatRequest` / `MiddlewareContext` (default `false`) — it is NOT written into `ChatOptions`.
+- Two execution paths:
+
+  **Path A — LightAIClient.chat() with flag ON** (`SpringAIEngine`):
+  - `ChatRequest.internalToolExecutionEnabled == true` → `SpringAIEngine.chat()` runs a **manual tool loop**: `DefaultToolCallingManager` (`StaticToolCallbackResolver` + `DefaultToolExecutionExceptionProcessor(true)`, `ObservationRegistry.NOOP`) executes `response.getResult().getOutput().getToolCalls()`, re-prompts with `executionResult.conversationHistory()`, capped at `MAX_TOOL_ITERATIONS = 10`.
+  - Assistant tool-call messages round-trip via `ReqMessage.toolCalls` (`List<ToolCall>`) → `convertMessage` rebuilds `AssistantMessage.ToolCall` (id/type/function) — 4-arg `ReqMessage` constructor + `toolCalls(...)` builder are the 2.0 additions.
+
+  **Path B — agent manual execution**, `DynamicAgent.executeWithRetry()` and `LightAIClient` streaming set `internalToolExecutionEnabled(false)`; the caller reads `getToolCallList()` and executes tools itself, appends results to history, and continues.
+
+  ```java
+  // Path A core loop (SpringAIEngine, Spring AI 2.0)
+  ChatResponse response = chatModel.call(prompt);
+  if (Boolean.TRUE.equals(request.getInternalToolExecutionEnabled()) && response.hasToolCalls()) {
+      int iteration = 0;
+      while (response.hasToolCalls() && iteration < MAX_TOOL_ITERATIONS) {
+          ToolExecutionResult r = toolCallingManager.executeToolCalls(prompt, response);
+          prompt = new Prompt(r.conversationHistory(), runtimeOptions);
+          response = chatModel.call(prompt);
+      }
+  }
+  ```
+
+### 3.7 Jackson 2 ObjectMapper fallback (Boot 4)
+
+- Spring Boot 4.0 defaults to **Jackson 3 (`tools.jackson`)** and no longer registers a Jackson 2 `com.fasterxml.jackson.databind.ObjectMapper`.
+- `LightAiAutoConfiguration` provides a fallback: `@Bean @ConditionalOnMissingBean @ConditionalOnClass(name="com.fasterxml.jackson.databind.ObjectMapper") ObjectMapper objectMapper()` (Jackson 2 arrives transitively via the Anthropic/OpenAI SDKs).
+- Do NOT remove that fallback bean; `JsonConfigSource` and other core parsing is Jackson 2 based.
+
+### 3.8 Agent run-with-recording prompt wiring
+
+- `DynamicAgent.nextStepPrompt` is **NOT final** (declared `protected String`); `initializeExecutionRecord(agentRequest)` writes the user request into it so `getNextStepWithEnvMessage()` sends the real task instead of the builder placeholder `"Please continue with the task."`. Re-introducing `final` silently reverts agent smoke to "LLM never receives the task".
+- Standalone agents (no plan context) get a synthetic `currentPlanId = UUID.randomUUID().toString()` so execution recording still works.
+
 ## 4. Common Mistakes (2.0 upgrade)
 
 | Symptom | Cause | Fix |
@@ -76,6 +112,11 @@ Server (webmvc): `WebMvcSseServerTransportProvider`, `WebMvcStreamableServerTran
 | `package org.springaicommunity.mcp.annotation does not exist` | package moved | `org.springframework.ai.mcp.annotation` (see 3.4) |
 | `WebFluxSseClientTransport package missing` | package moved + builder changed | new package + `new Builder(webClientBuilder)` (see 3.3) |
 | Jackson 3 `JsonInclude` missing | annotation removed in Jackson 3 | keep Jackson 2 annotation (see 3.5) |
+| Tools never executed from `LightAIClient.chat()` | `internalToolExecutionEnabled` default false | keep request flag true → `SpringAIEngine` manual loop (see 3.6) |
+| Boot 4 start error: no `com.fasterxml.jackson.databind.ObjectMapper` bean | Boot 4 defaults to Jackson 3 | keep the `objectMapper()` fallback bean in `LightAiAutoConfiguration`, do not delete (see 3.7) |
+| Agent replies with placeholder text, never does the task | `nextStepPrompt` made `final` again | remove `final`, let `initializeExecutionRecord(agentRequest)` inject the real request (see 3.8) |
+
+> **Warning**: On Windows, `jar tf` and `javap` output CRLF line endings. When you filter/parse that output (e.g. in a script), always `split(/\r?\n/)` first; `line.endsWith('.class')` is always false on the raw CRLF text. Same for `javap` — `trimEnd()` each line before comparing signatures.
 
 ## 5. Build Notes
 

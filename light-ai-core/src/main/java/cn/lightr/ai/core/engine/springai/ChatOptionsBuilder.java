@@ -3,6 +3,8 @@ package cn.lightr.ai.core.engine.springai;
 import cn.lightr.ai.core.constants.ReasoningConstants;
 import cn.lightr.ai.core.engine.EngineChatRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.anthropic.AnthropicChatModel;
+import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.openai.OpenAiChatModel;
@@ -37,6 +39,8 @@ public class ChatOptionsBuilder {
 
         if (chatModel instanceof OpenAiChatModel) {
             return buildOpenAiChatOptions(request);
+        } else if (chatModel instanceof AnthropicChatModel) {
+            return buildAnthropicChatOptions(request);
         } else {
             log.warn("未知的ChatModel类型: {}, 使用OpenAI兼容模式", chatModel.getClass().getName());
             return buildOpenAiChatOptions(request);
@@ -141,6 +145,61 @@ public class ChatOptionsBuilder {
             }
             // 注：Spring AI 2.0 已移除 internalToolExecutionEnabled，
             // 工具内部执行由模型的 ToolCallingManager 全局控制（默认启用），不再支持按请求关闭。
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * 构建Anthropic ChatOptions
+     * <p>使用 {@link AnthropicChatOptions#builder()} 构建完整运行时参数，
+     * 支持模型、温度、maxTokens、topP、stopSequences、thinking，
+     * 以及 toolCallbacks / toolContext 工具调用注入。</p>
+     */
+    private ChatOptions buildAnthropicChatOptions(EngineChatRequest request) {
+        AnthropicChatOptions.Builder builder = AnthropicChatOptions.builder();
+
+        // 模型名称（运行时可覆盖）
+        if (request.getModel() != null && !request.getModel().isEmpty()) {
+            builder.model(request.getModel());
+        }
+
+        // 温度
+        if (request.getTemperature() != null) {
+            builder.temperature(request.getTemperature());
+        }
+
+        // 最大Token数
+        if (request.getMaxTokens() != null && request.getMaxTokens() != 0) {
+            builder.maxTokens(request.getMaxTokens());
+        }
+
+        // Top P
+        if (request.getTopP() != null) {
+            builder.topP(request.getTopP());
+        }
+
+        // 停止序列
+        if (request.getStop() != null && !request.getStop().isEmpty()) {
+            builder.stopSequences(request.getStop());
+        }
+
+        // Thinking（扩展思考，Anthropic thinkingEnabled 无按请求最大思考 token 字段，
+        // 使用 16000 默认值。如需自定义可经 extraArgs/extraBody 传递）
+        if (Boolean.TRUE.equals(request.getThinking())) {
+            builder.thinkingEnabled(16000);
+        }
+
+        // 工具调用：通过 AnthropicChatOptions 原生 toolCallbacks 注入
+        if (hasToolCalling(request)) {
+            if (request.getToolCallbacks() != null && !request.getToolCallbacks().isEmpty()) {
+                ToolCallback[] callbacks = request.getToolCallbacks().toArray(new ToolCallback[0]);
+                builder.toolCallbacks(callbacks);
+                log.debug("[Anthropic] 注册 {} 个 ToolCallback", callbacks.length);
+            }
+            if (request.getToolContext() != null) {
+                builder.toolContext(request.getToolContext().getContext());
+            }
         }
 
         return builder.build();

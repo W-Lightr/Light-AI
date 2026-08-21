@@ -489,3 +489,39 @@ Filled all 5 backend guideline files (directory-structure, database, error-handl
 ### Next Steps
 
 - None - task complete
+
+## Session 10: 阶段4 API 兼容性 javap 检查（#13）
+
+**Date**: 2026-08-21
+**Task**: 阶段4 API 兼容性 javap 检查
+**Branch**: `upgrade/spring-ai-2-0`
+
+### Summary
+
+对比本地 m2 中 light-ai 各模块 1.0.2 vs 2.0.0 的 javap -public 签名（5 模块共 164 个 top-level class），确认无破坏性 API 变化，无需额外迁移项。
+
+### Main Changes
+
+无源码改动（纯验证检查）。
+
+（后续 commit 见 git log）
+
+### 检查结果
+
+1. **类集合一致性**：5 模块（core/agent/chat-memory/mcp-client/mcp-server）1.0.2 与 2.0.0 top-level class 集合完全一致（53/56/15/23/17 = 164 个），无类被删除、无新增类。内部类单独核对 ReqMessage$ReqMessageBuilder 亦一致。
+2. **签名差异仅 2 处（均已在既有迁移记录内）**：
+   - `LightAiAutoConfiguration`：2.0.0 新增 `ObjectMapper objectMapper()` bean（@Bean 回退，解决 Boot 4 / Jackson 2 未自动提供 ObjectMapper 的问题，#9 已处理）。其余方法签名全部不变。
+   - `ReqMessage`：2.0.0 新增 `List<ToolCall> getToolCalls()/setToolCalls()` 与 `toolCalls(List<ToolCall>)` builder 方法，并新增 4 参构造器；删除的是旧 3 参构造器 `(MessageRole, String, String)`（内部实现细节，仓库内 3 处调用点均使用 builder，不构成破坏性 API）。
+3. **结论**：对外公共 API 兼容，删除/新增均与已记录的迁移项（zhipuai 移除、anthropic builder 化、internalToolExecutionEnabled 手动执行、mcp 2.0 结构变化）对应，无未记录的破坏性变化。
+
+### 验证要点
+
+- javap CRLF 陷阱已修：jar tf / javap 输出行先 `replace(/\r$/, '')` 再过滤，才得到正确计数（此前 CRLF 行尾导致 class 数为 0）。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 阶段5 收尾（#14）：spec 更新、提交、mvn deploy、task.py archive、push

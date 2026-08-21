@@ -43,6 +43,23 @@ import java.util.List;
 public class LightAiAutoConfiguration {
 
     /**
+     * 提供 Jackson 2 ObjectMapper 回退 Bean。
+     *
+     * <p>Spring Boot 4.0 默认提供 Jackson 3（tools.jackson），不再自动注册
+     * {@code com.fasterxml.jackson.databind.ObjectMapper}（Jackson 2）。
+     * 本工程 {@link JsonConfigSource} 等仍基于 Jackson 2 解析，故在此兜底；
+     * 若使用者自行注入 Jackson 2 ObjectMapper，{@link ConditionalOnMissingBean}
+     * 保证不冲突。Jackson 2 由 Anthropic / OpenAI 官方 SDK 传递引入，稳定存在。</p>
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnClass(name = "com.fasterxml.jackson.databind.ObjectMapper")
+    public ObjectMapper objectMapper() {
+        log.debug("Initializing fallback Jackson 2 ObjectMapper (Spring Boot 4 no longer provides it by default)");
+        return new ObjectMapper();
+    }
+
+    /**
      * 配置 ProviderRegistry
      */
     @Bean
